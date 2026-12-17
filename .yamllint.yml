@@ -1,3 +1,4 @@
+---
 # yamllint configuration for custos-arcae-control.
 #
 # Ansible YAML has a few conventions (long lines in tasks, octal-safe file

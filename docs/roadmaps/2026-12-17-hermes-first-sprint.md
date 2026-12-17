@@ -89,7 +89,7 @@ gantt
   S0-2 Vault recovery keys to offline custody :s02, after s01, 1d
   S0-3 Loki audit store to WORM target        :s03, after s02, 1d
   S0-4 Harbor Cosign verification enforced    :s04, after s03, 1d
-  S0-5 mcp@pve token scoped to PVEAuditor     :s05, after s04, 1d
+  S0-5 MCP token scoped to PVEAuditor         :s05, after s04, 1d
   section Gates
   G1 Approval-gate denial test                :g1, after s05, 1d
   G2 Cross-tenant RAG zero-result test        :g2, after g1, 1d
@@ -109,7 +109,7 @@ corresponding denial/isolation test passes.
 
 ```mermaid
 flowchart LR
-  TokenScoped[S0-5 mcp@pve token scoped to PVEAuditor] --> WriteGate[G1 Approval-gate denial test passes]
+  TokenScoped[S0-5 MCP token scoped to PVEAuditor] --> WriteGate[G1 Approval-gate denial test passes]
   WriteGate --> WriteTool[May add MCP write tool]
   RAGFix[W3 RAG tenant_id bound to principal] --> ZeroTest[G2 Cross-tenant zero-result test passes]
   ZeroTest --> SecondOrg[May connect 2nd organisation]
@@ -124,7 +124,7 @@ flowchart LR
 | S0-2 | Move Vault recovery keys off the `ca-vault` guest and off any Proxmox node to offline custody | Not started | Offline key-custody note (location only — **no secret in repo**) | SOC 2 CC6.1; ISO A.8.18 | R1 / R7 |
 | S0-3 | Point the Loki audit store at a WORM / immutable target | Not started | Immutable-log write-then-verify test output | SOC 2 CC7.2; ISO A.8.15; GDPR Art. 33 | R7 |
 | S0-4 | Enforce Harbor Cosign signature verification for every project | Not started | Harbor policy capture + unsigned-image denial test | SOC 2 CC7.1; ISO A.8.24 | R7 |
-| S0-5 | Verify the `mcp@pve` token; recreate with `--privsep 1` and `PVEAuditor` if broader | Not started | `pveum token list` before/after (no token value) | SOC 2 CC6.3; ISO A.8.18 | R2 |
+| S0-5 | Verify the MCP Proxmox API token exists and is scoped (token id `TODO(platform-leads): confirm via pveum token list`); recreate with `--privsep 1` and `PVEAuditor` if broader | Not started | `pveum token list` before/after (no token value) — **NOT YET RUN**: no Proxmox node was reachable from the drafting session (ssh rc=255); needs an interactive operator run against the correct node (see W5 host-split) | SOC 2 CC6.3; ISO A.8.18 | R2 |
 | S0-6 | Run the approval-gate denial test (autonomous write must be denied **and** logged) — gate **G1** | Not started | Denial log from the gateway | SOC 2 CC6.1; ISO A.8.2 | R2 / R3 |
 | S0-7 | Run the cross-tenant RAG zero-result test — gate **G2** | Not started | Zero-result test output | GDPR Art. 5(1)(f) / 25; SOC 2 CC6.1 | R4 |
 
@@ -188,7 +188,7 @@ links where the target is committed, or as plain-text paths where it is not yet.
 | `ca-*` host-split placement (W5) | ADR (new) | `platform-leads` + `security-reviewers` | Not started |
 | Vault key custody + WORM target (S0-2 / S0-3) | change plan + runbook | `security-reviewers` | Not started |
 | Harbor Cosign enforcement (S0-4) | change plan | `security-reviewers` | Not started |
-| `mcp@pve` token re-scope (S0-5) | change plan | `virtualisation-owners` | Not started |
+| MCP Proxmox token re-scope (S0-5; token id `TODO(platform-leads)`) | change plan | `virtualisation-owners` | Not started |
 | Approval-gate denial test (S0-6 / G1) | runbook + evidence | `security-reviewers` | Not started |
 | RAG tenant-binding fix (W3 / G2) | change plan (code) | `platform-leads` | Not started |
 | Repository visibility classification rule (S0-1) | hub policy note / ADR | `security-reviewers` | Not started |

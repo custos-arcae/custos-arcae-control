@@ -1,0 +1,18 @@
+---
+# Changes require: docs/change-plans/20261219-proxmox-node-registration.md
+# Consumer board: SMBIOS serial is unprogrammed, so asset_id stays a TODO
+# placeholder (AGENTS §1.5 — never invent an identifier).
+asset_id: ""    # TODO(platform-leads): assign asset_id (no valid SMBIOS serial)
+custos_site: lt-vilnius-01
+hardware:
+  vendor: ASUS
+  model: "System Product Name"    # unprogrammed SMBIOS product string
+management:
+  proxmox_ip: 10.60.60.21
+  proxmox_uri: "https://pve-prod-hv02.jol.lan:8006"
+software:
+  pve_version: ""    # TODO(platform-leads): confirm live PVE version
+  clustered: false
+# Interim ex-X570 host carrying tenant agent trios (VMIDs 301-309). Has a
+# recorded hard-lockup history; NOT a ca-* host.
+role: interim-agent-trios

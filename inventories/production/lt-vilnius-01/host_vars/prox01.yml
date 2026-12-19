@@ -1,0 +1,23 @@
+---
+# Changes require: docs/change-plans/20261219-proxmox-node-registration.md
+# Identity verified 2026-12-19 from the node TLS cert CN and on-host dmidecode
+# (read ground truth; nothing invented). The only server-grade node.
+asset_id: JBJ1BW2
+custos_site: lt-vilnius-01
+hardware:
+  vendor: Dell Inc.
+  model: PowerEdge R640
+  service_tag: JBJ1BW2
+  cpu_threads: 80
+  memory_gib: 93
+management:
+  proxmox_ip: 10.60.60.10
+  proxmox_uri: "https://prox01.jol.lan:8006"
+  idrac_ip: 10.10.10.11
+software:
+  pve_version: "9.2.2"
+  kernel: 7.0.2-6-pve
+  clustered: false
+# ADR-0006 option (b): interim single node for the ca-* control plane;
+# the >=2-node fault-domain split is deferred until a 2nd R640 is provisioned.
+role: ca-control-plane-host

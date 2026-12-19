@@ -22,9 +22,9 @@
 ## 1. Purpose & scope
 
 Bring the central `ca-*` control plane (`ca-hermes-server`, `ca-mcp-server`,
-`ca-monitoring`, `ca-vault`, `ca-registry` — defined in ADR-0002
-(`docs/adr/0002-multi-project-architecture.md`) and ADR-0005
-(`docs/adr/0005-layered-ownership-map.md`)) to a hardened, auditable
+`ca-monitoring`, `ca-vault`, `ca-registry` — defined in
+[ADR-0002](../adr/0002-multi-project-architecture.md) and
+[ADR-0005](../adr/0005-layered-ownership-map.md)) to a hardened, auditable
 state before any autonomous agent is granted a write path or a second
 organisation is connected.
 
@@ -172,19 +172,11 @@ board — it is unversioned, unreviewable, and lost on host failure.
 ## 9. Index of artefacts this roadmap spawns
 
 The roadmap is an **index**, not a duplicate (SCOPE criterion 5). It owns no
-decision that another system of record already owns; it points to them — as
-links where the target is committed, or as plain-text paths where it is not yet.
-
-> ADR-0002 and ADR-0005 are cited here as plain-text paths, not links, because
-> those files are still uncommitted on the separate ADR/SCOPE governance change
-> class; a markdown link to an untracked file is a dead link in a clean
-> checkout. Re-link them (`[ADR-0002](../adr/0002-multi-project-architecture.md)`,
-> `[ADR-0005](../adr/0005-layered-ownership-map.md)`) once both ADRs land on this
-> branch's base stack.
+decision that another system of record already owns; it links to them.
 
 | Artefact | Type | Owner | Status |
 | --- | --- | --- | --- |
-| ADR-0002 (`docs/adr/0002-multi-project-architecture.md`) Q#3 close (hermes/mcp one VM or two) | ADR addendum | `platform-leads` | Not started |
+| [ADR-0002](../adr/0002-multi-project-architecture.md) Q#3 close (hermes/mcp one VM or two) | ADR addendum | `platform-leads` | Not started |
 | `ca-*` host-split placement (W5) | ADR (new) | `platform-leads` + `security-reviewers` | Not started |
 | Vault key custody + WORM target (S0-2 / S0-3) | change plan + runbook | `security-reviewers` | Not started |
 | Harbor Cosign enforcement (S0-4) | change plan | `security-reviewers` | Not started |

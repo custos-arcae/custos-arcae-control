@@ -22,9 +22,9 @@
 ## 1. Purpose & scope
 
 Bring the central `ca-*` control plane (`ca-hermes-server`, `ca-mcp-server`,
-`ca-monitoring`, `ca-vault`, `ca-registry` — defined in ADR-0002
-(`docs/adr/0002-multi-project-architecture.md`) and ADR-0005
-(`docs/adr/0005-layered-ownership-map.md`)) to a hardened, auditable
+`ca-monitoring`, `ca-vault`, `ca-registry` — defined in
+[ADR-0002](../adr/0002-multi-project-architecture.md) and
+[ADR-0005](../adr/0005-layered-ownership-map.md)) to a hardened, auditable
 state before any autonomous agent is granted a write path or a second
 organisation is connected.
 
@@ -120,10 +120,10 @@ flowchart LR
 
 | ID | Task | Status | Evidence | Control (SOC2 / ISO / GDPR) | Risk-ref |
 | --- | --- | --- | --- | --- | --- |
-| S0-1 | Flip `custos-arcae-hermes-agents` repository to private | Not started | Visibility-change log / repo-settings capture | SOC 2 CC6.6; ISO A.8.20 | R5 |
-| S0-2 | Move Vault recovery keys off the `ca-vault` guest and off any Proxmox node to offline custody | Not started | Offline key-custody note (location only — **no secret in repo**) | SOC 2 CC6.1; ISO A.8.18 | R1 / R7 |
-| S0-3 | Point the Loki audit store at a WORM / immutable target | Not started | Immutable-log write-then-verify test output | SOC 2 CC7.2; ISO A.8.15; GDPR Art. 33 | R7 |
-| S0-4 | Enforce Harbor Cosign signature verification for every project | Not started | Harbor policy capture + unsigned-image denial test | SOC 2 CC7.1; ISO A.8.24 | R7 |
+| S0-1 | Flip `custos-arcae-hermes-agents` repository to private | **Done (evidenced)** | Verified 2026-12-19: `gh api -X PATCH …/custos-arcae-hermes-agents -f private=true` → `visibility public→private`, `private false→true`, rc=0 (owner-authorized; before/after captured) | SOC 2 CC6.6; ISO A.8.20 | R5 |
+| S0-2 | **Create-on-deploy** (ca-vault not yet deployed — verified on `hv02` 2026-12-19): at Vault init, write unseal/recovery key shares **directly to offline custody** so no on-host copy persists; never leave `vault-init*` output on the guest or any Proxmox node | Not started | Offline key-custody note (location + share/quorum counts only — **no secret in repo**); removal of any on-host copy is a separate approved step | SOC 2 CC6.1; ISO A.8.18 | R1 / R7 |
+| S0-3 | Point the Loki chunk/index store at an **S3 Object-Lock (Compliance mode) bucket** — NOT the PBS datastore `pbs-store`, which gives access control, not cryptographic WORM (root can unprotect+delete) | Not started | Deletion-attempt test: denial of DeleteObject/overwrite within the retention window, captured at `evidence/<date>-loki-worm-deletion-denial.txt` | SOC 2 CC7.2; ISO A.8.15; GDPR Art. 33 | R7 |
+| S0-4 | **Create-on-deploy** (ca-registry/Harbor not yet deployed — verified on `hv02` 2026-12-19): provision Harbor with Cosign signature verification enforced for every project from the start | Not started | Harbor policy capture + unsigned-image denial test (deployment must be denied) | SOC 2 CC7.1; ISO A.8.24 | R7 |
 | S0-5 | Create a least-privilege MCP→Proxmox API token (`mcp@pve` user with `--privsep 1`, role `PVEAuditor`); do **not** let `ca-mcp-server` use `root@pam` | Not started | **Verified 2026-12-17 on `hv02`**: no such user/token exists — `/etc/pve/user.cfg` lists only `root@pam`, zero tokens; correct command is `pveum user token list <userid>` (the earlier `pveum token list` was invalid syntax). This is therefore a **create-on-deploy** task, not a re-scope | SOC 2 CC6.3; ISO A.8.18 | R2 |
 | S0-6 | Run the approval-gate denial test (autonomous write must be denied **and** logged) — gate **G1** | Not started | Denial log from the gateway | SOC 2 CC6.1; ISO A.8.2 | R2 / R3 |
 | S0-7 | Run the cross-tenant RAG zero-result test — gate **G2** | Not started | Zero-result test output | GDPR Art. 5(1)(f) / 25; SOC 2 CC6.1 | R4 |
@@ -133,6 +133,12 @@ flowchart LR
 > `asset_id`s** in this repository. Do not invent them: mark
 > `TODO(platform-leads): <asset_id / node>` and resolve via the §7 W5 host-split
 > decision and a spawned change plan before execution (AGENTS §1.5).
+
+> **WORM ≠ PBS (verified 2026-12-19).** pbs01 has a single datastore (`pbs-store`)
+> and PBS snapshot `protect` is an access control, not a retention clock — an
+> authenticated admin can still delete. Audit-grade immutability for S0-3
+> therefore requires an S3-compatible bucket with Object Lock in Compliance mode
+> (+ legal hold); the deletion-attempt test (an actual denial) is the evidence gate.
 
 **Sprint 0 exit criterion:** all seven rows are `Done (evidenced)` with a
 non-empty `Evidence` cell. If any row is `Blocked`, the dependent gate in §5
@@ -172,19 +178,11 @@ board — it is unversioned, unreviewable, and lost on host failure.
 ## 9. Index of artefacts this roadmap spawns
 
 The roadmap is an **index**, not a duplicate (SCOPE criterion 5). It owns no
-decision that another system of record already owns; it points to them — as
-links where the target is committed, or as plain-text paths where it is not yet.
-
-> ADR-0002 and ADR-0005 are cited here as plain-text paths, not links, because
-> those files are still uncommitted on the separate ADR/SCOPE governance change
-> class; a markdown link to an untracked file is a dead link in a clean
-> checkout. Re-link them (`[ADR-0002](../adr/0002-multi-project-architecture.md)`,
-> `[ADR-0005](../adr/0005-layered-ownership-map.md)`) once both ADRs land on this
-> branch's base stack.
+decision that another system of record already owns; it links to them.
 
 | Artefact | Type | Owner | Status |
 | --- | --- | --- | --- |
-| ADR-0002 (`docs/adr/0002-multi-project-architecture.md`) Q#3 close (hermes/mcp one VM or two) | ADR addendum | `platform-leads` | Not started |
+| [ADR-0002](../adr/0002-multi-project-architecture.md) Q#3 close (hermes/mcp one VM or two) | ADR addendum | `platform-leads` | Not started |
 | `ca-*` host-split placement (W5) | ADR (new) | `platform-leads` + `security-reviewers` | Not started |
 | Vault key custody + WORM target (S0-2 / S0-3) | change plan + runbook | `security-reviewers` | Not started |
 | Harbor Cosign enforcement (S0-4) | change plan | `security-reviewers` | Not started |

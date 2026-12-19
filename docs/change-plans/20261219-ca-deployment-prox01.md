@@ -37,16 +37,26 @@ Per the owner's placement decision **option (b)**, all five guests are placed on
 
 ## 3. Guest allocation (proposed; VMIDs reserved, sizing adjustable)
 
-| VMID | Guest | vCPU | RAM | Disk | Notes |
-| --- | --- | --- | --- | --- | --- |
-| 400 | ca-vault | 2 | 4 GB | 50 GB | Vault CE; login MFA (admin-enrolled TOTP) |
-| 401 | ca-monitoring | 4 | 16 GB | 200 GB | Loki/audit; **chunk store = S3 Object-Lock (Compliance)** per S0-3, not PBS |
-| 402 | ca-registry | 4 | 8 GB | 150 GB | Harbor; Cosign verification enforced per S0-4 |
-| 403 | ca-mcp-server | 2 | 4 GB | 40 GB | least-priv PVE token (S0-5), `PVEAuditor`, privsep |
-| 404 | ca-hermes-server | 4 | 8 GB | 60 GB | central coordination/monitoring |
+| VMID | Guest | vCPU | RAM | Disk | Storage | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 400 | ca-vault | 2 | 4 GB | 50 GB | data_pool/vm-data | Vault CE; login MFA (admin-enrolled TOTP) |
+| 401 | ca-monitoring | 4 | 16 GB | 100 GB | data_pool/vm-data | Loki/audit; **chunk store = S3 Object-Lock (Compliance)** per S0-3; local disk = WAL/index only |
+| 402 | ca-registry | 4 | 8 GB | 150 GB | data_pool/vm-data | Harbor; Cosign verification enforced per S0-4 |
+| 403 | ca-mcp-server | 2 | 4 GB | 40 GB | data_pool/vm-data | least-priv PVE token (S0-5), `PVEAuditor`, privsep |
+| 404 | ca-hermes-server | 4 | 8 GB | 60 GB | data_pool/vm-data | central coordination/monitoring |
 
-Totals ≈ 16 vCPU / 40 GB / 500 GB — well within prox01 (80 threads, 93 GB, 6.85 TB
-`data_pool`). Deploy order: **400 → 402 → 401 → 403 → 404**.
+Totals ≈ 16 vCPU / 40 GB / 400 GB. **All guest disks go on `data_pool/vm-data` (6.85 TB)
+— NOT `local-zfs`, which is the ~448 GB PVE system pool and must stay clear of guest
+workload.** That pool is only usable once `data_pool` is registered into PVE storage
+(§5 prerequisite 2).
+
+**VMID policy:** reserve block **400-419** for central `ca-*` on prox01 (estate uses
+210-217 hv03, 301-309 hv02, 9000+ templates); keep VMIDs globally unique so a future
+cluster join stays collision-free. Deploy order: **400 → 402 → 401 → 403 → 404**.
+
+**Headroom:** prox01 comfortably fits this allocation now. If hv02's tenant agent trios
+(301-309) later migrate to prox01 (the only server-grade node), re-plan capacity before
+that move rather than assuming the ~40 vCPU / 84 GB trio footprint is already budgeted.
 
 ## 4. Verified host facts (ground truth, 2026-12-19)
 

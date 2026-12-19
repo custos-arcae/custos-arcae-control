@@ -1,9 +1,12 @@
 # ADR-0008: Single-operator interim governance (bounded owner admin-bypass merge)
 
-- **Status:** Superseded
-- **Superseded:** 2026-12-19 — owner decision to resume normal non-author review; the
-  single-operator admin-bypass window is closed early. No branch protection or CODEOWNERS
-  entry was changed at any point, so no settings restoration is required.
+- **Status:** Accepted
+- **Re-adopted:** 2026-12-19 — the owner's standing intent is to operate **solo and
+  disconnected from GoodWay4You for ~100 days (to 2027-03-29)**. An earlier same-day
+  supersede was recorded against a mis-pasted instruction that contradicted that intent;
+  this restores the bounded admin-bypass model. No branch protection or CODEOWNERS entry
+  was ever changed (enforce_admins=false is the only lever), so nothing was required to
+  re-adopt it.
 - **Date:** 2026-12-19
 - **Review / expiry date:** 2027-03-29 (~100 days) — see *Expiry* below
 - **Deciders:** repository owner (role: `platform-leads`)

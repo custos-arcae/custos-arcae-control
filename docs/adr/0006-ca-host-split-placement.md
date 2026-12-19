@@ -14,14 +14,22 @@
 ADR-0002 defines five central `ca-*` service guests — `ca-hermes-server`,
 `ca-mcp-server`, `ca-monitoring`, `ca-vault`, `ca-registry` — as the Custos
 ARCAE management plane, and ADR-0005 assigns them to the hub as a bounded
-carve-out. Per the recorded live state these currently collapse onto a single
-Proxmox host (`pve-prod-hv02`): one kernel, one root credential, one power
-domain, one blast radius for the entire control plane *and* its co-resident
-tenants. A single host compromise, hard lockup, or maintenance window would
-take down secrets (`ca-vault`), the audit/observability store
-(`ca-monitoring`), and the agent control path (`ca-hermes-server`,
-`ca-mcp-server`) simultaneously. This aggravates roadmap risks R1 (Vault
-reachability) and R2 (token blast radius).
+carve-out. As of 2026-12-19 these guests are **not yet deployed** (verified on
+`pve-prod-hv02` via `qm list`/`pct list`: only the tenant agent trios 301-309
+and templates exist; no `ca-vault`/`ca-monitoring`/`ca-registry`). The estate's
+intended Proxmox targets are the Dell R640 nodes `prox01` (primary) plus
+`prox02`/`prox03`; the former interim node `pve-prod-hv01` has been
+decommissioned. This ADR therefore sets a **pre-deployment placement policy**:
+where the guests *will* be placed, so they are not born into a single failure
+domain.
+
+If all five `ca-*` guests were placed on one host, that host would be one
+kernel, one root credential, one power domain, and one blast radius for the
+entire control plane and its co-resident tenants: a single compromise, hard
+lockup, or maintenance window would take down secrets (`ca-vault`), the
+audit/observability store (`ca-monitoring`), and the agent control path
+(`ca-hermes-server`, `ca-mcp-server`) simultaneously — aggravating roadmap
+risks R1 (Vault reachability) and R2 (token blast radius).
 
 ## Decision
 
@@ -62,11 +70,15 @@ separation.
 
 This ADR records the **logical placement policy only**. Concrete Proxmox node
 names and PBS `asset_id`s are **deliberately not stated here** and must not be
-invented (AGENTS §1.5). The mapping of "Node A" / "Node B" to real hosts, the
-PBS target, and the VLAN/bridge wiring are to be set in a **spawned change
+invented (AGENTS §1.5). The intended candidate hosts are the Dell R640 nodes
+`prox01` (primary) and `prox02`/`prox03`, which satisfy the ≥2-node
+requirement — but their current Proxmox state is **unverified** and must be
+confirmed before assignment. The mapping of "Node A" / "Node B" to real hosts,
+the PBS target, and the VLAN/bridge wiring are to be set in a **spawned change
 plan** under `docs/change-plans/` (change class: `proxmox-ve` /
 `management-network`), instantiated from the roadmap §7 W5 gate, and must not
 be applied to `inventories/production/**` until that plan is approved.
+(`pve-prod-hv01`, previously a candidate, is decommissioned and out of scope.)
 
 ## Options considered
 

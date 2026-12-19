@@ -16,6 +16,7 @@ Format and conventions are defined in [ADR-0001](0001-record-architecture-decisi
 | [0005](0005-layered-ownership-map.md) | Layered ownership map and system-of-record boundaries | Proposed | 2026-11-29 | 2027-11-29 |
 | [0006](0006-ca-host-split-placement.md) | ca-* control-plane host-split placement | Proposed | 2026-12-17 | 2027-06-17 |
 | [0007](0007-repository-visibility-classification.md) | Repository visibility classification | Proposed | 2026-12-19 | 2027-06-19 |
+| [0008](0008-single-operator-interim-governance.md) | Single-operator interim governance (bounded owner admin-bypass merge) | Proposed | 2026-12-19 | 2027-03-29 |
 
 ## Status values
 

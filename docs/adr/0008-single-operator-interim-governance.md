@@ -1,6 +1,9 @@
 # ADR-0008: Single-operator interim governance (bounded owner admin-bypass merge)
 
-- **Status:** Proposed
+- **Status:** Superseded
+- **Superseded:** 2026-12-19 — owner decision to resume normal non-author review; the
+  single-operator admin-bypass window is closed early. No branch protection or CODEOWNERS
+  entry was changed at any point, so no settings restoration is required.
 - **Date:** 2026-12-19
 - **Review / expiry date:** 2027-03-29 (~100 days) — see *Expiry* below
 - **Deciders:** repository owner (role: `platform-leads`)

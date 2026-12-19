@@ -28,6 +28,11 @@ if no plan is required) and name the affected environments.
   `docs/runbooks/commission-dell-host.md`.
 - Initial ADR `docs/adr/0001-record-architecture-decisions.md` and change-plan
   template `docs/change-plans/template.md`.
+- Programme-level planning convention `docs/roadmaps/` (`README.md`) and the
+  first roadmap `docs/roadmaps/2026-12-17-hermes-first-sprint.md` (HERMES-first
+  control-plane hardening sprint). Roadmaps are index/planning artefacts, are
+  deliberately outside the `docs/change-plans/` change-plan guard pattern, and
+  authorise no change by themselves.
 
 ### Environments affected
 - `lab` only. No production change in this release.

@@ -64,6 +64,29 @@ redirected to the owning system.
 - **Production credential material in CI.** No production secret, key or
   certificate may be reachable from a pull-request workflow.
 
+### Rejected top-level directories (settled)
+
+The following top-level directories have been proposed for this repository and
+are **rejected**. Each belongs to a project spoke, a project organisation, or a
+shared repository — never to the infrastructure hub. This list is durable: do
+not re-add any of them without a superseding ADR.
+
+| Rejected dir | Correct home | Reason |
+| --- | --- | --- |
+| `llm/` | JoL spoke (`custos-arcae-control-journey-of-life`) / `jol-llm` | LLM *application* deployment assets are project workload. The hub owns the LLM **host** only as a Dell/Proxmox baseline target. |
+| `kubernetes/` | Project orgs (`Via-Vitae`, `jolarca-dev`) | Runtime workload / Kubernetes manifests — out of scope (above). |
+| `helm/` | Project orgs | Application deployment packaging — out of scope (above). |
+| `terraform/` | Owning project org (archive there) | Cloud modules belong to the project that owns the workload; frozen "never-applied" legacy code in the hub is a shadow-change risk. |
+| `policies/` (opa, checkov, tfsec) | Project level; cross-project approval policy → `custos-arcae-hermes-agents` | These guard project Terraform/Kubernetes. Infrastructure policy already lives in `.github/` and `.yamllint.yml`. |
+| `scripts/` | Promote to `ansible/roles/` or `ansible/playbooks/`; CI guards in `.github/scripts/` | An ad-hoc script dumping ground is a shadow change (above). |
+
+**Just-in-time rule.** Create a directory only when a workflow needs it, it has a
+named owner role, and it has a runbook or change plan. Never pre-create
+directories for hypothetical future scale — empty stubs are a compliance smell
+(see `AGENTS.md` §2 and `README.md`). Scale is absorbed by the hub-and-spoke
+split (ADR-0002) and by inventory topology (`inventories/production/<cc>/<site>/`),
+not by new top-level trees.
+
 ## Environment boundaries
 
 | Environment | Purpose | CI may touch? | Change plan required? |

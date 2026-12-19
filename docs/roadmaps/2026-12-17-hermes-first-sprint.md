@@ -122,7 +122,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | S0-1 | Flip `custos-arcae-hermes-agents` repository to private | Not started | Visibility-change log / repo-settings capture | SOC 2 CC6.6; ISO A.8.20 | R5 |
 | S0-2 | Move Vault recovery keys off the `ca-vault` guest and off any Proxmox node to offline custody | Not started | Offline key-custody note (location only — **no secret in repo**) | SOC 2 CC6.1; ISO A.8.18 | R1 / R7 |
-| S0-3 | Point the Loki audit store at a WORM / immutable target | Not started | Immutable-log write-then-verify test output | SOC 2 CC7.2; ISO A.8.15; GDPR Art. 33 | R7 |
+| S0-3 | Point the Loki chunk/index store at an **S3 Object-Lock (Compliance mode) bucket** — NOT the PBS datastore `pbs-store`, which gives access control, not cryptographic WORM (root can unprotect+delete) | Not started | Deletion-attempt test: denial of DeleteObject/overwrite within the retention window, captured at `evidence/<date>-loki-worm-deletion-denial.txt` | SOC 2 CC7.2; ISO A.8.15; GDPR Art. 33 | R7 |
 | S0-4 | Enforce Harbor Cosign signature verification for every project | Not started | Harbor policy capture + unsigned-image denial test | SOC 2 CC7.1; ISO A.8.24 | R7 |
 | S0-5 | Create a least-privilege MCP→Proxmox API token (`mcp@pve` user with `--privsep 1`, role `PVEAuditor`); do **not** let `ca-mcp-server` use `root@pam` | Not started | **Verified 2026-12-17 on `hv02`**: no such user/token exists — `/etc/pve/user.cfg` lists only `root@pam`, zero tokens; correct command is `pveum user token list <userid>` (the earlier `pveum token list` was invalid syntax). This is therefore a **create-on-deploy** task, not a re-scope | SOC 2 CC6.3; ISO A.8.18 | R2 |
 | S0-6 | Run the approval-gate denial test (autonomous write must be denied **and** logged) — gate **G1** | Not started | Denial log from the gateway | SOC 2 CC6.1; ISO A.8.2 | R2 / R3 |
@@ -133,6 +133,12 @@ flowchart LR
 > `asset_id`s** in this repository. Do not invent them: mark
 > `TODO(platform-leads): <asset_id / node>` and resolve via the §7 W5 host-split
 > decision and a spawned change plan before execution (AGENTS §1.5).
+
+> **WORM ≠ PBS (verified 2026-12-19).** pbs01 has a single datastore (`pbs-store`)
+> and PBS snapshot `protect` is an access control, not a retention clock — an
+> authenticated admin can still delete. Audit-grade immutability for S0-3
+> therefore requires an S3-compatible bucket with Object Lock in Compliance mode
+> (+ legal hold); the deletion-attempt test (an actual denial) is the evidence gate.
 
 **Sprint 0 exit criterion:** all seven rows are `Done (evidenced)` with a
 non-empty `Evidence` cell. If any row is `Blocked`, the dependent gate in §5

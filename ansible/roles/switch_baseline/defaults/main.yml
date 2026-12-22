@@ -1,0 +1,56 @@
+# ansible/roles/switch_baseline/defaults/main.yml
+#
+# Default variables for the Dell N2048 switch baseline role. Every value is a
+# SAFE default: it does not push config, does not reload, and touches no device.
+# Operators opt in to mutation via inventory / -e flags, never by editing here.
+#
+# Site-specific data (management address, VLAN list, per-port assignment,
+# credential env-var NAMES) lives in inventory, NOT here (AGENTS §3: roles are
+# site-agnostic). No credential VALUE is ever declared in this role.
+#
+# API CONTRACT: device interaction uses ansible.netcommon (pinned 6.1.3 in
+# requirements.yml) via cli_command / cli_config against the Dell EMC NOS 6.7.x
+# platform. Automatability of every construct is NOT yet lab-confirmed
+# (ADR-0004 open Q2), so the apply path stays gated off until validated.
+
+---
+# --- Role identity -----------------------------------------------------------
+switch_baseline_role_version: "1.0.0"
+
+# --- Offline testing seam ----------------------------------------------------
+# When true the role makes NO device calls. The "actual" running-config is
+# taken from switch_baseline_fixture_actual so CI can exercise the local logic
+# (contract assert, desired-config build, drift computation, audit event) with
+# zero network calls. Offline is mutually exclusive with any apply gate
+# (asserted in tasks/main.yml) and defaults to false.
+switch_baseline_offline: false
+# List of config lines representing the device's current state (offline only).
+switch_baseline_fixture_actual: []
+
+# --- Execution gates (all OFF by default) ------------------------------------
+# Master mutation switch. When false the role only builds desired state and
+# reports drift. CI and dry-runs use this.
+switch_baseline_apply: false
+
+# HARDWARE/NOS VALIDATION GATE. Applying config to a shared Zone-1 access switch
+# can isolate the management path (no reliable per-port rollback on the N2048 —
+# see docs/runbooks/rotate-switch-credential.md). This stays false until the
+# exact NOS 6.7.x command surface is validated in lab on a non-production switch.
+# Apply is refused while it is false.
+switch_baseline_validated: false
+
+# Config reload/restart is never implicit. A reload needs apply + validated +
+# allow_reload AND a filed change plan naming the reload.
+switch_baseline_allow_reload: false
+
+# --- Desired state (shape; real values come from inventory) ------------------
+# VLANs to declare: list of {id, name}. Populated in inventory.
+switch_baseline_vlans: []
+# Access/trunk port assignment: list of {interface, mode, access_vlan|trunk_vlans,
+# description, port_security}. Populated in inventory. Port-security re-arm on
+# the N2048 must be an explicit clear-then-reconfigure (see runbook).
+switch_baseline_ports: []
+
+# --- Audit -------------------------------------------------------------------
+switch_baseline_audit_event_source: "{{ custos_audit_event_source | default('custos-arcae-control') }}"
+switch_baseline_audit_log_path: "{{ custos_audit_log_path | default('/var/log/custos-arcae/audit.jsonl') }}"

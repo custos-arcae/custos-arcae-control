@@ -1,0 +1,78 @@
+# ansible/roles/switch_baseline/meta/main.yml
+#
+# Role metadata. No dependencies: the switch baseline must not pull in roles
+# that could mutate other devices. min_ansible_version matches the CI pin
+# (ansible-core 2.17.x).
+
+---
+galaxy_info:
+  role_name: switch_baseline
+  namespace: custos_arcae
+  author: Custos ARCAE network-owners (team, not individual — GDPR)
+  description: >-
+    Model and verify the shared Dell N2048 access switch declaratively: VLANs,
+    per-port access/trunk assignment, port descriptions and port-security policy,
+    driven from inventory. Device mutation is gated and off by default.
+  company: Custos ARCAE
+  license: Proprietary
+  min_ansible_version: "2.17"
+  # No galaxy_info.platforms: the target is a network NOS device, not an OS the
+  # Galaxy platform enum models. Omitting it is schema-valid and honest.
+  galaxy_tags:
+    - network
+    - switch
+    - dell
+    - n2048
+    - baseline
+
+dependencies: []
+
+argument_specs:
+  main:
+    short_description: Baseline the shared Dell N2048 access switch.
+    description:
+      - Builds the desired VLAN/port model from inventory and reports drift.
+      - Mutates the device only when the corresponding gate is set AND the NOS
+        command surface is lab-validated.
+    author: Custos ARCAE network-owners
+    options:
+      switch_baseline_offline:
+        type: bool
+        default: false
+        description: >-
+          CI/test affordance that suppresses all device calls and reads the
+          current config from switch_baseline_fixture_actual. Mutually exclusive
+          with every apply gate.
+      switch_baseline_fixture_actual:
+        type: list
+        elements: str
+        default: []
+        description: Offline stand-in for the device running-config lines.
+      switch_baseline_apply:
+        type: bool
+        default: false
+        description: Master switch for any device mutation.
+      switch_baseline_validated:
+        type: bool
+        default: false
+        description: >-
+          Lab-validation gate for the NOS 6.7.x command surface. Apply is
+          refused while false (ADR-0004 open Q2).
+      switch_baseline_allow_reload:
+        type: bool
+        default: false
+        description: >-
+          Allow a config reload. Requires apply + validated + a change plan
+          naming the reload. Never implicit.
+      switch_baseline_vlans:
+        type: list
+        elements: dict
+        default: []
+        description: Desired VLANs as {id, name}; supplied in inventory.
+      switch_baseline_ports:
+        type: list
+        elements: dict
+        default: []
+        description: >-
+          Desired port state as {interface, mode, access_vlan|trunk_vlans,
+          description, port_security}; supplied in inventory.

@@ -1,0 +1,54 @@
+# Offline fixture inventory for CI (switch_baseline).
+#
+# Exercises the switch_baseline role's LOCAL logic (contract assert, desired-
+# config build, drift computation, audit event) WITHOUT contacting any device.
+# The host uses ansible_connection=local and the role runs with
+# switch_baseline_offline=true, which suppresses all cli_command/cli_config
+# calls (see ansible/roles/switch_baseline/tasks/main.yml).
+#
+# TEST FIXTURE ONLY — never used against lab or production; contains no
+# credentials. Addresses are RFC 5737 documentation ranges.
+
+---
+all:
+  vars:
+    custos_environment: lab
+    custos_site: ci-offline
+    switch_baseline_offline: true
+    switch_baseline_apply: false
+    switch_baseline_validated: false
+    switch_baseline_allow_reload: false
+    # Desired model (site data would come from inventory in a real run).
+    switch_baseline_vlans:
+      - id: 10
+        name: MGMT-CORE
+      - id: 60
+        name: PROXMOX
+    switch_baseline_ports:
+      - interface: Gi1/0/1
+        mode: access
+        description: ci-host
+    # Fixture "actual" equals the desired lines so drift computes to zero,
+    # proving the model→drift path is deterministic and idempotent.
+    switch_baseline_fixture_actual:
+      - "vlan 10"
+      - " name MGMT-CORE"
+      - "vlan 60"
+      - " name PROXMOX"
+      - "interface Gi1/0/1"
+      - " switchport mode access"
+      - " description ci-host"
+    custos_audit_log_path: "/tmp/custos-ci-switch-offline-audit.jsonl"
+
+  children:
+    management_switches:
+      hosts:
+        ci-offline-sw-01.test:
+          ansible_connection: local
+          ansible_host: 127.0.0.1
+          asset_id: CI-OFFLINE-SW-0001
+          switch_management:
+            address: 192.0.2.10
+            # Credential env-var NAMES only; never values.
+            user_var: CUSTOS_SWITCH_USER
+            password_var: CUSTOS_SWITCH_PASS  # pragma: allowlist secret (env-var NAME, not a value; requires CODEOWNER approval)

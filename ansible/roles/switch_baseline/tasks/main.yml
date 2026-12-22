@@ -1,0 +1,148 @@
+# ansible/roles/switch_baseline/tasks/main.yml
+#
+# Orchestrator for the Dell N2048 switch baseline. Order:
+#   1. LOCAL authorization & contract checks (no device touched).
+#   2. Build the desired VLAN/port config model from inventory (local).
+#   3. Determine the actual config: fixture offline, `cli_command` on a device.
+#   4. Compute and report drift (read-only).
+#   5. Apply the diff ONLY if apply + validated + not offline (never in CI).
+#   6. Emit an audit event.
+#
+# TLS/console safety and the no-per-port-rollback constraint are documented in
+# docs/runbooks/baseline-switch.md. Apply stays inert until ADR-0004 open Q2
+# (NOS automatability) is resolved and switch_baseline_validated is granted.
+
+---
+# ---------------------------------------------------------------------------
+# 1. LOCAL authorization & contract checks
+# ---------------------------------------------------------------------------
+- name: Assert switch baseline contract
+  ansible.builtin.assert:
+    that:
+      - asset_id is defined and asset_id | length > 0
+      - switch_management is defined
+      - switch_management.address is defined
+      - switch_baseline_vlans is iterable
+      - switch_baseline_ports is iterable
+    fail_msg: >-
+      switch_baseline contract violated on {{ inventory_hostname }}. Required:
+      asset_id, switch_management.address, switch_baseline_vlans,
+      switch_baseline_ports. Site values belong in inventory, not the role.
+    quiet: true
+
+- name: Assert offline mode is never combined with an apply gate
+  ansible.builtin.assert:
+    that:
+      - not (switch_baseline_apply | bool)
+    fail_msg: >-
+      switch_baseline_offline=true is a CI/test affordance that makes no device
+      calls. It must never be combined with switch_baseline_apply.
+    quiet: true
+  when: switch_baseline_offline | bool
+
+- name: Assert apply is lab-validated
+  ansible.builtin.assert:
+    that:
+      - switch_baseline_validated | bool
+    fail_msg: >-
+      Applying config to a shared Zone-1 access switch is refused until the NOS
+      6.7.x command surface is validated in lab (switch_baseline_validated=true)
+      and a change plan with a console/rollback path is filed. See
+      docs/runbooks/baseline-switch.md and ADR-0004 open Q2.
+    quiet: true
+  when: switch_baseline_apply | bool
+
+# ---------------------------------------------------------------------------
+# 2. Build desired config model (local, device-free)
+# ---------------------------------------------------------------------------
+- name: Build desired VLAN config lines
+  ansible.builtin.set_fact:
+    switch_baseline_desired: >-
+      {{ switch_baseline_desired | default([])
+         + ['vlan ' ~ item.id, ' name ' ~ item.name] }}
+  loop: "{{ switch_baseline_vlans }}"
+  loop_control:
+    label: "vlan {{ item.id }}"
+
+- name: Build desired port config lines
+  ansible.builtin.set_fact:
+    switch_baseline_desired: >-
+      {{ switch_baseline_desired | default([])
+         + ['interface ' ~ item.interface,
+            ' switchport mode ' ~ item.mode,
+            ' description ' ~ item.description] }}
+  loop: "{{ switch_baseline_ports }}"
+  loop_control:
+    label: "{{ item.interface }}"
+
+# ---------------------------------------------------------------------------
+# 3. Determine actual config (fixture offline; device otherwise)
+# ---------------------------------------------------------------------------
+- name: Set actual config from offline fixture
+  ansible.builtin.set_fact:
+    switch_baseline_actual: "{{ switch_baseline_fixture_actual }}"
+  when: switch_baseline_offline | bool
+
+- name: Gather actual running-config from device
+  ansible.netcommon.cli_command:
+    command: show running-config
+  register: switch_baseline_cli_actual
+  changed_when: false
+  check_mode: false
+  when: not (switch_baseline_offline | bool)
+
+- name: Set actual config from device output
+  ansible.builtin.set_fact:
+    switch_baseline_actual: "{{ switch_baseline_cli_actual.stdout_lines | default([]) }}"
+  when: not (switch_baseline_offline | bool)
+
+# ---------------------------------------------------------------------------
+# 4. Drift (read-only)
+# ---------------------------------------------------------------------------
+- name: Compute config drift
+  ansible.builtin.set_fact:
+    switch_baseline_drift: "{{ switch_baseline_desired | default([]) | difference(switch_baseline_actual | default([])) }}"
+
+- name: Report switch config drift
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} ({{ asset_id }}) switch drift:
+      {{ switch_baseline_drift | length }} declared line(s) not present on device.
+  changed_when: false
+
+# ---------------------------------------------------------------------------
+# 5. Apply (gated; never reached in offline CI)
+# ---------------------------------------------------------------------------
+- name: Apply switch configuration diff
+  ansible.netcommon.cli_config:
+    config: "{{ switch_baseline_drift | join('\\n') }}"
+  when:
+    - switch_baseline_apply | bool
+    - not (switch_baseline_offline | bool)
+    - switch_baseline_drift | length > 0
+  notify: Reload switch configuration
+
+# ---------------------------------------------------------------------------
+# 6. Audit event
+# ---------------------------------------------------------------------------
+- name: Record switch baseline audit event
+  ansible.builtin.lineinfile:
+    path: "{{ switch_baseline_audit_log_path }}"
+    line: >-
+      {{ {
+        'ts': ansible_date_time.iso8601 | default('unknown'),
+        'event': 'switch_baseline.complete',
+        'source': switch_baseline_audit_event_source,
+        'asset_id': asset_id,
+        'host': inventory_hostname,
+        'drift_lines': switch_baseline_drift | length,
+        'apply': switch_baseline_apply | bool,
+        'offline': switch_baseline_offline | bool
+      } | to_json }}
+    create: true
+    mode: "0640"
+  # Offline writes to a caller-owned path with no privilege escalation; real
+  # runs escalate to write under /var/log.
+  become: "{{ not (switch_baseline_offline | bool) }}"
+  delegate_to: localhost
+  changed_when: true

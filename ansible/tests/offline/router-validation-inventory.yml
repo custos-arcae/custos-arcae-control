@@ -1,0 +1,65 @@
+# Offline fixture inventory for CI (router_baseline validation harness).
+#
+# Device-free proof for ADR-0012 open Q2 / lab-validation plan section 9 step 5:
+# the drift read-back DETECTS a construct that is declared in the model but absent
+# from the device dump. The model declares 7 config lines; the fixture_actual
+# (a simulated `/export verbose` set) deliberately OMITS the last firewall accept
+# rule, so router_baseline_drift must equal exactly that one line.
+#
+# This tests the read-back/diff PLUMBING device-free. Whether a REAL RouterOS
+# `/export verbose` dump line-matches the emitted model commands is the operator's
+# separate live check (plan section 9 step 5) — if it does not, the drift logic
+# must be redesigned (rendered-config assertions) before router_baseline_validated.
+#
+# TEST FIXTURE ONLY — never used against lab or production; no credentials.
+# Addresses are RFC 5737 documentation ranges.
+
+---
+all:
+  vars:
+    custos_environment: lab
+    custos_site: ci-offline
+    router_baseline_offline: true
+    router_baseline_apply: false
+    router_baseline_validated: false
+    router_baseline_allow_reboot: false
+    # Desired model (7 lines the role builds).
+    router_baseline_routed_interfaces:
+      - vlan: 10
+        name: MGMT-CORE
+        address: 192.0.2.1/24
+      - vlan: 60
+        name: PROXMOX
+        address: 192.0.2.60/24
+    router_baseline_nat:
+      - name: masq-wan
+        action: masquerade
+    router_baseline_firewall:
+      - name: drop-invalid
+        chain: input
+        action: drop
+      - name: allow-established
+        chain: input
+        action: accept
+    # Simulated device dump: identical EXCEPT the accept-established firewall
+    # rule is absent -> drift must be exactly that one line.
+    router_baseline_fixture_actual:
+      - "/interface vlan add name=vlan10 vlan-id=10"
+      - "/ip address add address=192.0.2.1/24 interface=vlan10"
+      - "/interface vlan add name=vlan60 vlan-id=60"
+      - "/ip address add address=192.0.2.60/24 interface=vlan60"
+      - "/ip firewall nat add comment=masq-wan action=masquerade"
+      - "/ip firewall filter add chain=input action=drop comment=drop-invalid"
+    custos_audit_log_path: "/tmp/custos-ci-router-validation-audit.jsonl"
+
+  children:
+    management_routers:
+      hosts:
+        ci-offline-rtv-01.test:
+          ansible_connection: local
+          ansible_host: 127.0.0.1
+          asset_id: CI-OFFLINE-RTV-0001
+          router_management:
+            address: 192.0.2.1
+            user_var: CUSTOS_ROUTER_USER
+            password_var: CUSTOS_ROUTER_PASS  # pragma: allowlist secret (env-var NAME, not a value; requires CODEOWNER approval)

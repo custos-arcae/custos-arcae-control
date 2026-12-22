@@ -13,7 +13,7 @@
 | Title | N2048 privilege-15 password rotation + SNMP engine-ID / hash redaction |
 | Change class | switch |
 | Environment | production/lt/lt-vilnius-01 |
-| Runbook | none yet — a reusable `rotate-switch-credential` runbook is a **follow-up** (this is a one-time remediation of a live exposure) |
+| Runbook | [`docs/runbooks/rotate-switch-credential.md`](../runbooks/rotate-switch-credential.md) — this plan instantiates that change-class runbook for the N2048 |
 | ADR | `docs/adr/0004-shared-n2048-switch-ownership.md` §4 gate 2, §Compliance (GDPR Art. 32) |
 | PR | link (fill on open) |
 | Filed | 2026-12-22 |
@@ -175,7 +175,7 @@ window → escalate to `platform-leads`; time budget 45 min.
 - [ ] Monitoring confirmed healthy ≥ 30 min after window.
 - [ ] ADR-0004 §4 gate 2 marked satisfied (rotation + redaction evidenced).
 - [ ] Plan status → Executed; CHANGELOG.md bullet added (operator-visible security action).
-- [ ] Open follow-ups: `rotate-switch-credential` runbook; `switch_baseline` build (ADR-0004 P1); history-purge decision (§7 step 8).
+- [ ] Open follow-ups: `switch_baseline` build (ADR-0004 P1); history-purge decision (§7 step 8). The `rotate-switch-credential` runbook now exists at `docs/runbooks/rotate-switch-credential.md`.
 
 ## 13. Approvals
 

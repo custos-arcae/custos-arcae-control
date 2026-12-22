@@ -41,6 +41,12 @@ if no plan is required) and name the affected environments.
   control-plane guests) to `@custos-arcae/virtualisation-owners`
   `@custos-arcae/security-reviewers`, adding security sign-off for the trust-anchor
   VMs (ADR-0005 §3 / open Q4). Stricter rule only; no existing owner relaxed.
+- `router_baseline` role + `baseline-router.yml` playbook + device-free offline
+  harness (wired into `validate.yml`) + `baseline-router` runbook, and a router
+  read-only drift check in `verify-site.yml` (ADR-0012 §Decision 2, the L3
+  counterpart of `switch_baseline`). Model/gated only — apply is off until
+  RouterOS lab-validation (ADR-0012 open Q2); no device change. Plan:
+  `docs/change-plans/20261223-router-baseline-build.md`.
 
 ### Environments affected
 - `lab` only. No production change in this release.

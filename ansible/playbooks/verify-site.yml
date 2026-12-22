@@ -7,8 +7,10 @@
 # Currently implements: N2048 switch config-drift detection (ADR-0004 §Decision 2,
 # P3) by reusing the switch_baseline role in a forced read-only mode — the role
 # builds the desired VLAN/port model from inventory, reads the live running-config
-# (a read-only `show running-config`), and reports drift. Additional subsystems
-# (proxmox, backup, monitoring) are added here only when their roles land.
+# (a read-only `show running-config`), and reports drift; and RB5009 router
+# config-drift detection (ADR-0012 §Decision 2) by reusing router_baseline the same
+# way. Additional subsystems (proxmox, backup, monitoring) are added here only
+# when their roles land.
 #
 # Runbook: docs/runbooks/verify-site.md (AGENTS §2: one playbook -> one runbook).
 #
@@ -64,5 +66,52 @@
           {{ inventory_hostname }} switch drift: {{ switch_baseline_drift | length }}
           declared line(s) not present on the device.
         success_msg: "{{ inventory_hostname }} switch config matches the declared model."
+        quiet: true
+      when: verify_site_fail_on_drift | default(false) | bool
+
+- name: Verify site - router (read-only)
+  hosts: management_routers
+  gather_facts: false
+  become: false
+  strategy: ansible.builtin.linear
+  # Verification is informational; one unreachable host must not abort the rest.
+  any_errors_fatal: false
+  serial: 1
+
+  vars:
+    # Belt-and-suspenders: pin the mutation gates off. Extra-vars (-e) still
+    # outrank these, which is why the pre_tasks assert below is the real guard.
+    router_baseline_apply: false
+    router_baseline_validated: false
+    router_baseline_allow_reboot: false
+
+  pre_tasks:
+    - name: Assert router read-only verification contract
+      ansible.builtin.assert:
+        that:
+          - custos_environment is defined
+          - asset_id is defined and asset_id | length > 0
+          - router_management is defined
+          - router_management.address is defined
+          - not (router_baseline_apply | bool)
+        fail_msg: >-
+          verify-site is READ-ONLY. It requires the router inventory contract and
+          must not be run with router_baseline_apply=true (extra-vars override the
+          play gate, so this assert is the enforcement). See AGENTS §2.
+        quiet: true
+      delegate_to: localhost
+
+  roles:
+    - role: router_baseline
+
+  post_tasks:
+    - name: Signal router config drift
+      ansible.builtin.assert:
+        that:
+          - router_baseline_drift | default([]) | length == 0
+        fail_msg: >-
+          {{ inventory_hostname }} router drift: {{ router_baseline_drift | length }}
+          declared line(s) not present on the device.
+        success_msg: "{{ inventory_hostname }} router config matches the declared model."
         quiet: true
       when: verify_site_fail_on_drift | default(false) | bool

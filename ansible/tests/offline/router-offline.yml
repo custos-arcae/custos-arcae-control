@@ -1,0 +1,44 @@
+# ansible/tests/offline/router-offline.yml
+#
+# CI-safe playbook that runs the router_baseline role end to end WITHOUT
+# contacting a device. Mirrors switch-offline.yml.
+#
+# How it stays offline:
+#   * The fixture inventory sets router_baseline_offline=true and
+#     ansible_connection=local.
+#   * In offline mode the role makes no cli_command/cli_config calls
+#     (tasks/main.yml guards every device task on `not offline`).
+#   * No apply gate is set, so device mutation is unreachable; the role asserts
+#     offline is never combined with apply.
+#
+# Validates: the contract assert, the offline/apply mutual-exclusion assert, the
+# desired-config build, the drift computation, and the audit-event rendering. The
+# post-task proves the model->drift path is deterministic (fixture equals
+# desired, so drift is zero).
+#
+# Run from the ansible/ directory:
+#   ansible-playbook -i tests/offline/router-inventory.yml tests/offline/router-offline.yml
+
+---
+- name: Offline fixture run of the router_baseline role
+  hosts: management_routers
+  gather_facts: true
+  become: false
+  strategy: ansible.builtin.linear
+  any_errors_fatal: true
+  serial: 1
+
+  roles:
+    - role: router_baseline
+
+  post_tasks:
+    - name: Assert offline drift is deterministic (fixture matches desired)
+      ansible.builtin.assert:
+        that:
+          - router_baseline_drift | default([]) | length == 0
+        fail_msg: >-
+          router_baseline offline fixture drift is {{ router_baseline_drift | length }}
+          line(s); expected 0. The desired-model build and the fixture no longer
+          agree — the offline harness lost its determinism.
+        success_msg: "router_baseline offline harness: model build and drift path deterministic."
+        quiet: true

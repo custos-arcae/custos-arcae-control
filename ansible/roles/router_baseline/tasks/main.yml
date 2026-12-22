@@ -1,0 +1,159 @@
+# ansible/roles/router_baseline/tasks/main.yml
+#
+# Orchestrator for the MikroTik RB5009 router baseline. Order:
+#   1. LOCAL authorization & contract checks (no device touched).
+#   2. Build the desired routing/NAT/firewall model from inventory (local).
+#   3. Determine the actual config: fixture offline, `cli_command` on a device.
+#   4. Compute and report drift (read-only).
+#   5. Apply the diff ONLY if apply + validated + not offline (never in CI).
+#   6. Emit an audit event.
+#
+# The console/revert safety and the "no reliable per-rule rollback on a
+# live-routing device" constraint are documented in
+# docs/runbooks/baseline-router.md. Apply stays inert until ADR-0012 open Q2
+# (RouterOS automatability) is resolved and router_baseline_validated is granted.
+
+---
+# ---------------------------------------------------------------------------
+# 1. LOCAL authorization & contract checks
+# ---------------------------------------------------------------------------
+- name: Assert router baseline contract
+  ansible.builtin.assert:
+    that:
+      - asset_id is defined and asset_id | length > 0
+      - router_management is defined
+      - router_management.address is defined
+      - router_baseline_routed_interfaces is iterable
+      - router_baseline_nat is iterable
+      - router_baseline_firewall is iterable
+    fail_msg: >-
+      router_baseline contract violated on {{ inventory_hostname }}. Required:
+      asset_id, router_management.address, router_baseline_routed_interfaces,
+      router_baseline_nat, router_baseline_firewall. Site values belong in
+      inventory, not the role.
+    quiet: true
+
+- name: Assert offline mode is never combined with an apply gate
+  ansible.builtin.assert:
+    that:
+      - not (router_baseline_apply | bool)
+    fail_msg: >-
+      router_baseline_offline=true is a CI/test affordance that makes no device
+      calls. It must never be combined with router_baseline_apply.
+    quiet: true
+  when: router_baseline_offline | bool
+
+- name: Assert apply is lab-validated
+  ansible.builtin.assert:
+    that:
+      - router_baseline_validated | bool
+    fail_msg: >-
+      Applying config to a shared Zone-1 router is refused until the RouterOS
+      command/API surface is validated in lab (router_baseline_validated=true)
+      and a change plan with a console/rollback path is filed. See
+      docs/runbooks/baseline-router.md and ADR-0012 open Q2.
+    quiet: true
+  when: router_baseline_apply | bool
+
+# ---------------------------------------------------------------------------
+# 2. Build desired config model (local, device-free)
+# ---------------------------------------------------------------------------
+- name: Build desired routed-interface config lines
+  ansible.builtin.set_fact:
+    router_baseline_desired: >-
+      {{ router_baseline_desired | default([])
+         + ['/interface vlan add name=vlan' ~ item.vlan ~ ' vlan-id=' ~ item.vlan,
+            '/ip address add address=' ~ item.address ~ ' interface=vlan' ~ item.vlan] }}
+  loop: "{{ router_baseline_routed_interfaces }}"
+  loop_control:
+    label: "vlan{{ item.vlan }}"
+
+- name: Build desired NAT config lines
+  ansible.builtin.set_fact:
+    router_baseline_desired: >-
+      {{ router_baseline_desired | default([])
+         + ['/ip firewall nat add comment=' ~ item.name ~ ' action=' ~ item.action] }}
+  loop: "{{ router_baseline_nat }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Build desired firewall-filter config lines
+  ansible.builtin.set_fact:
+    router_baseline_desired: >-
+      {{ router_baseline_desired | default([])
+         + ['/ip firewall filter add chain=' ~ item.chain ~ ' action=' ~ item.action ~ ' comment=' ~ item.name] }}
+  loop: "{{ router_baseline_firewall }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# ---------------------------------------------------------------------------
+# 3. Determine actual config (fixture offline; device otherwise)
+# ---------------------------------------------------------------------------
+- name: Set actual config from offline fixture
+  ansible.builtin.set_fact:
+    router_baseline_actual: "{{ router_baseline_fixture_actual }}"
+  when: router_baseline_offline | bool
+
+- name: Gather actual config from device
+  ansible.netcommon.cli_command:
+    command: /export verbose
+  register: router_baseline_cli_actual
+  changed_when: false
+  check_mode: false
+  when: not (router_baseline_offline | bool)
+
+- name: Set actual config from device output
+  ansible.builtin.set_fact:
+    router_baseline_actual: "{{ router_baseline_cli_actual.stdout_lines | default([]) }}"
+  when: not (router_baseline_offline | bool)
+
+# ---------------------------------------------------------------------------
+# 4. Drift (read-only)
+# ---------------------------------------------------------------------------
+- name: Compute config drift
+  ansible.builtin.set_fact:
+    router_baseline_drift: "{{ router_baseline_desired | default([]) | difference(router_baseline_actual | default([])) }}"
+
+- name: Report router config drift
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} ({{ asset_id }}) router drift:
+      {{ router_baseline_drift | length }} declared line(s) not present on device.
+  changed_when: false
+
+# ---------------------------------------------------------------------------
+# 5. Apply (gated; never reached in offline CI)
+# ---------------------------------------------------------------------------
+- name: Apply router configuration diff
+  ansible.netcommon.cli_config:
+    config: "{{ router_baseline_drift | join('\\n') }}"
+  when:
+    - router_baseline_apply | bool
+    - not (router_baseline_offline | bool)
+    - router_baseline_drift | length > 0
+  notify: Reboot router configuration
+
+# ---------------------------------------------------------------------------
+# 6. Audit event
+# ---------------------------------------------------------------------------
+- name: Record router baseline audit event
+  ansible.builtin.lineinfile:
+    path: "{{ router_baseline_audit_log_path }}"
+    line: >-
+      {{ {
+        'ts': ansible_date_time.iso8601 | default('unknown'),
+        'event': 'router_baseline.complete',
+        'source': router_baseline_audit_event_source,
+        'asset_id': asset_id,
+        'host': inventory_hostname,
+        'drift_lines': router_baseline_drift | length,
+        'apply': router_baseline_apply | bool,
+        'offline': router_baseline_offline | bool
+      } | to_json }}
+    create: true
+    mode: "0640"
+  # Offline writes to a caller-owned path with no privilege escalation; real
+  # runs escalate to write under /var/log.
+  become: "{{ not (router_baseline_offline | bool) }}"
+  delegate_to: localhost
+  changed_when: true

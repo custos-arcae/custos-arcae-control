@@ -1,0 +1,83 @@
+# ansible/playbooks/baseline-router.yml
+#
+# Operator entry point for the shared RB5009 router baseline (change class:
+# switch, per the guard mapping for ansible/roles/router_baseline/). Applies the
+# router_baseline role to the `management_routers` group.
+#
+# Runbook: docs/runbooks/baseline-router.md — read before executing.
+# Change plan: required for production (AGENTS §6). A matching filename is a
+# necessary check only; it never authorizes an execution on its own.
+#
+# Safety: gather_facts is false and the controller-side preflight asserts run
+# BEFORE any device connection, so an unauthorized or malformed run never opens
+# a session to a shared Zone-1 router. Apply is additionally gated by
+# router_baseline_validated (lab) and router_baseline_allow_reboot (reboot).
+#
+# Usage:
+#   # Offline/CI logic is exercised by tests/offline/router-offline.yml, not here.
+#   ansible-playbook -i ../inventories/lab/hosts.yml playbooks/baseline-router.yml --check --diff
+#   # Production (DISABLED this phase; gated):
+#   ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+#     playbooks/baseline-router.yml --limit <router-host> \
+#     -e custos_production_change_enabled=true \
+#     -e custos_change_plan=docs/change-plans/YYYYMMDD-<slug>.md
+
+---
+- name: Baseline the shared MikroTik RB5009 inter-VLAN router
+  hosts: management_routers
+  gather_facts: false
+  become: false
+  strategy: ansible.builtin.linear
+  any_errors_fatal: true
+  serial: 1
+
+  vars:
+    # Production device change is DISABLED during the read-only pilot phase.
+    # Necessary-but-not-sufficient: enabling still requires an approved change
+    # plan, GitHub CODEOWNERS enforcement, and an operator in a booked window
+    # (AGENTS §5.1).
+    custos_production_change_enabled: false
+
+  pre_tasks:
+    - name: Assert router inventory contract
+      ansible.builtin.assert:
+        that:
+          - custos_environment is defined
+          - custos_environment in ['lab', 'production']
+          - asset_id is defined and asset_id | length > 0
+          - router_management is defined
+          - router_management.address is defined
+        fail_msg: >-
+          Router inventory contract violated for {{ inventory_hostname }}.
+          Required: custos_environment, asset_id, router_management.address.
+        quiet: true
+      delegate_to: localhost
+
+    - name: Refuse production device change during the pilot phase
+      ansible.builtin.assert:
+        that:
+          - custos_production_change_enabled | bool
+        fail_msg: >-
+          Production router change is DISABLED in this phase. Enabling requires
+          an authorized administrator (branch protection, CODEOWNERS), an
+          approved change plan, and a booked maintenance window (AGENTS §5.1).
+        quiet: true
+      when: custos_environment == 'production'
+      delegate_to: localhost
+
+    - name: Refuse production run without a change plan
+      ansible.builtin.assert:
+        that:
+          - custos_change_plan is defined
+          - custos_change_plan | length > 0
+          - custos_change_plan is match('^docs/change-plans/\d{8}-.+\.md$')
+        fail_msg: >-
+          Production execution requires
+          -e custos_change_plan=docs/change-plans/YYYYMMDD-<slug>.md. The pattern
+          is a necessary check only; approval is enforced by CODEOWNERS (AGENTS §6).
+        quiet: true
+      when: custos_environment == 'production'
+      delegate_to: localhost
+
+  roles:
+    - role: router_baseline

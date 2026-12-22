@@ -1,0 +1,63 @@
+# ansible/roles/router_baseline/defaults/main.yml
+#
+# Default variables for the MikroTik RB5009 router baseline role. Every value is
+# a SAFE default: it does not push config, does not reboot, and touches no
+# device. Operators opt in to mutation via inventory / -e flags, never here.
+#
+# Site-specific data (management address, routed interfaces, NAT and firewall
+# rules, credential env-var NAMES) lives in inventory, NOT here (AGENTS §3:
+# roles are site-agnostic). No credential VALUE is ever declared in this role.
+#
+# API CONTRACT: device interaction uses ansible.netcommon (pinned 6.1.3 in
+# requirements.yml) via cli_command against the RouterOS platform. RouterOS
+# automatability for every modelled construct is NOT yet lab-confirmed
+# (ADR-0012 open Q2), so the apply path stays gated off until validated. This is
+# the L3 counterpart of switch_baseline (ADR-0012 §Decision 2): switch_baseline
+# owns L2 VLANs/ports; router_baseline owns inter-VLAN routing, NAT, firewall
+# filter and management access.
+
+---
+# --- Role identity -----------------------------------------------------------
+router_baseline_role_version: "1.0.0"
+
+# --- Offline testing seam ----------------------------------------------------
+# When true the role makes NO device calls. The "actual" config is taken from
+# router_baseline_fixture_actual so CI can exercise the local logic (contract
+# assert, desired-config build, drift computation, audit event) with zero network
+# calls. Offline is mutually exclusive with any apply gate (asserted in
+# tasks/main.yml) and defaults to false.
+router_baseline_offline: false
+# List of config lines representing the device's current state (offline only).
+router_baseline_fixture_actual: []
+
+# --- Execution gates (all OFF by default) ------------------------------------
+# Master mutation switch. When false the role only builds desired state and
+# reports drift. CI and dry-runs use this.
+router_baseline_apply: false
+
+# HARDWARE/ROUTEROS VALIDATION GATE. Applying config to a shared Zone-1 router
+# that performs inter-VLAN routing and firewall for every estate VLAN can sever
+# management and tenant paths at once (no reliable per-rule rollback on a
+# live-routing device). This stays false until the exact RouterOS command/API
+# surface is validated in lab on a non-production device (ADR-0012 open Q2).
+# Apply is refused while it is false.
+router_baseline_validated: false
+
+# Reboot is never implicit. A reboot needs apply + validated + allow_reboot AND
+# a filed change plan naming it. RouterOS normally applies config live, so a
+# reboot is rarely the correct action — the gate exists to prevent an implicit
+# management-plane outage on a shared router.
+router_baseline_allow_reboot: false
+
+# --- Desired state (shape; real values come from inventory) ------------------
+# Routed interfaces (inter-VLAN routing): list of {vlan, name, address}. Each
+# entry declares one routed SVI address. Populated in inventory.
+router_baseline_routed_interfaces: []
+# Source/destination NAT rules: list of {name, action, ...}. Populated in inventory.
+router_baseline_nat: []
+# Firewall filter rules: list of {name, chain, action, ...}. Populated in inventory.
+router_baseline_firewall: []
+
+# --- Audit -------------------------------------------------------------------
+router_baseline_audit_event_source: "{{ custos_audit_event_source | default('custos-arcae-control') }}"
+router_baseline_audit_log_path: "{{ custos_audit_log_path | default('/var/log/custos-arcae/audit.jsonl') }}"

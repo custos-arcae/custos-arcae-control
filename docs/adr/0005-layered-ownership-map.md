@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-11-29 |
 | Deciders | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | `custos-arcae` organisation: hub (`custos-arcae-control`), spokes, `custos-arcae-datacenter`, `custos-arcae-hermes-agents`, and the pre-existing per-project infra repos |
@@ -217,7 +217,9 @@ top-level tree.
 | GDPR Art. 5(1)(c) (data minimisation) | Deciders are roles; the map keeps Art. 9 content inside JoL's boundary and out of other tenants' repos. |
 | GDPR Art. 9 / PCI-DSS SAQ-A (scope separability) | Prohibits governing `ja-*`/`vv-*` inside the Art. 9 `jol-infrastructure`, preserving a separable cardholder scope. |
 
-## Open questions (require owner decision before acceptance)
+## Open questions (implementation-time; non-blocking to acceptance)
+
+> **Acceptance note (2026-12-22, owner):** the four-layer ownership map is **accepted**; the questions below are reclassified as **implementation-time decisions that do not block acceptance**. The stated dependency **ADR-0002 is now Accepted**, so this ADR's precondition is satisfied.
 
 | # | Question | Blocks |
 | --- | --- | --- |

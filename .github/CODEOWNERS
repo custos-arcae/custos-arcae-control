@@ -44,6 +44,12 @@
 /provisioning/dell/                     @custos-arcae/hardware-owners
 /provisioning/proxmox-ve/               @custos-arcae/virtualisation-owners
 
+# ca-* central control-plane guests (trust anchors: ca-vault, ca-monitoring WORM,
+# ca-registry signing) additionally require security sign-off. ADR-0005 §3 /
+# open Q4. Last-match-wins: this more-specific rule overrides the line above for
+# this subdir. Bind the path now; content lands under it at ca-* deploy time.
+/provisioning/proxmox-ve/control-plane/ @custos-arcae/virtualisation-owners @custos-arcae/security-reviewers
+
 # --- Inventories -------------------------------------------------------------
 # Lab is safe: platform leads review.
 /inventories/lab/                       @custos-arcae/platform-leads

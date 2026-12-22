@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-17 |
 | Review due | 2027-06-17 |
 | Deciders | `platform-leads` |
@@ -32,6 +32,11 @@ audit/observability store (`ca-monitoring`), and the agent control path
 risks R1 (Vault reachability) and R2 (token blast radius).
 
 ## Decision
+
+**Adopted by the owner on 2026-12-22.** Dependencies ADR-0002 and ADR-0005 are
+Accepted. This records the logical placement policy only; the physical node /
+PBS bindings remain deferred to a `proxmox-ve` change plan and are **not**
+authorised by this acceptance (see §Physical bindings deferred).
 
 Split the `ca-*` guests by **trust role across at least two Proxmox nodes**, so
 no single node holds both the secret/observability tier and the agent-execution

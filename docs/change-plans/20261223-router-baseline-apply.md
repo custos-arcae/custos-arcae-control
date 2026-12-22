@@ -15,7 +15,7 @@
 | Change plan ID | `20261223-router-baseline-apply` |
 | Title | Apply the RB5009 routed-interface/NAT/firewall model to the live device |
 | Change class | switch |
-| Environment | production/lt/lt-vilnius-01 |
+| Environment | production/lt-vilnius-01 |
 | Runbook | [`docs/runbooks/baseline-router.md`](../runbooks/baseline-router.md) (apply); [`docs/runbooks/verify-site.md`](../runbooks/verify-site.md) (pre/post drift); [`docs/runbooks/rotate-switch-credential.md`](../runbooks/rotate-switch-credential.md) (credential-rotation pattern) |
 | Role / playbook | [`ansible/roles/router_baseline/`](../../ansible/roles/router_baseline/) · [`ansible/playbooks/baseline-router.yml`](../../ansible/playbooks/baseline-router.yml) |
 | ADR | `docs/adr/0012-rb5009-ownership.md` §Decision 2/3, §5 (Accepted 2026-12-23) |
@@ -50,7 +50,7 @@ from the hub.
 | --- | --- |
 | Device | MikroTik RB5009, site `lt-vilnius-01`; inter-VLAN router, gateway of record `10.10.10.1` (from ADR-0004 §Context — the N2048 default-gateway) |
 | Inventory hostname | `TODO(network-owners): <per ADR-0003 §1 grammar, e.g. lt-vilnius-01-<network-role>NN>` |
-| `asset_id` | `TODO(network-owners): <real RB5009 asset_id>` — **must be filled into this plan before the apply PR**, which adds `inventories/production/lt/lt-vilnius-01/host_vars/<hostname>.yml` with `asset_id:`; `check_change_plan.py` requires that value to appear in this plan (class token `switch`) |
+| `asset_id` | `TODO(network-owners): <real RB5009 asset_id>` — **must be filled into this plan before the apply PR**, which adds `inventories/production/lt-vilnius-01/host_vars/<hostname>.yml` with `asset_id:`; `check_change_plan.py` requires that value to appear in this plan (class token `switch`) |
 | Routed VLANs in scope | the estate VLAN set ADR-0012 §Context enumerates (MGMT-CORE 10 … OFFSITE-DR 90) — final list is a site decision, not invented here |
 | Trunk kept intact | `Gi1/0/48` ↔ RB5009 trunk — see §3.2; any change touching **both** devices is a coordinated plan (ADR-0012 §Decision 3) |
 
@@ -88,7 +88,7 @@ from the hub.
 ```bash
 # Runs on: the control node, inside the window. Read-only first.
 cd ansible
-ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
   playbooks/verify-site.yml --limit <router-host> -e verify_site_fail_on_drift=false
 # Confirm console reachable and revert staged before any write.
 ```
@@ -103,8 +103,8 @@ ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
 
 | # | Step | Command | Gate | Reversible? |
 | --- | --- | --- | --- | --- |
-| 1 | Add router inventory (hostname, `asset_id`, routed-interface/NAT/firewall model, credential env-var NAMES) | PR to `inventories/production/lt/lt-vilnius-01/` | this plan approved | revert PR |
-| 2 | Apply model to device | `ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml playbooks/baseline-router.yml --limit <router-host> -e custos_production_change_enabled=true -e custos_change_plan=docs/change-plans/20261223-router-baseline-apply.md -e router_baseline_apply=true -e router_baseline_validated=true` | Q2 validated + Q3 hygiene done | whole-config revert |
+| 1 | Add router inventory (hostname, `asset_id`, routed-interface/NAT/firewall model, credential env-var NAMES) | PR to `inventories/production/lt-vilnius-01/` | this plan approved | revert PR |
+| 2 | Apply model to device | `ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml playbooks/baseline-router.yml --limit <router-host> -e custos_production_change_enabled=true -e custos_change_plan=docs/change-plans/20261223-router-baseline-apply.md -e router_baseline_apply=true -e router_baseline_validated=true` | Q2 validated + Q3 hygiene done | whole-config revert |
 | 3 | Reboot **only if the plan names it** | add `-e router_baseline_allow_reboot=true` | rarely correct — RouterOS applies live; gate prevents implicit outage | restore prior config |
 
 ## 8. Verification

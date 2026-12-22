@@ -12,7 +12,7 @@
 | Change plan ID | `20261222-n2048-credential-rotation` |
 | Title | N2048 privilege-15 password rotation + SNMP engine-ID / hash redaction |
 | Change class | switch |
-| Environment | production/lt/lt-vilnius-01 |
+| Environment | production/lt-vilnius-01 |
 | Runbook | [`docs/runbooks/rotate-switch-credential.md`](../runbooks/rotate-switch-credential.md) — this plan instantiates that change-class runbook for the N2048 |
 | ADR | `docs/adr/0004-shared-n2048-switch-ownership.md` §4 gate 2, §Compliance (GDPR Art. 32) |
 | PR | link (fill on open) |

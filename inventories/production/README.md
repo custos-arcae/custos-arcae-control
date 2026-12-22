@@ -13,7 +13,7 @@ directory is created until its site is commissioned.
 
 | Site | Path | Status | Authorising change plan |
 | --- | --- | --- | --- |
-| `lt-vilnius-01` | `production/lt/lt-vilnius-01/` | Not yet commissioned. Documented placeholder only (ADR-0003); no directory is committed until commissioning. | — |
+| `lt-vilnius-01` | `production/lt-vilnius-01/` | Not yet commissioned. Documented placeholder only (ADR-0003); no directory is committed until commissioning. | — |
 
 No production host, switch, IP address, asset ID or credential may appear in
 this tree until:

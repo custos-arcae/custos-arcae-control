@@ -12,7 +12,7 @@
 | Change plan ID | `20261222-switch-baseline-build` |
 | Title | Build `switch_baseline` role + switch playbook + inventory model + offline fixture |
 | Change class | switch |
-| Environment | lab (development/validation); the inventory model targets production/lt/lt-vilnius-01 but applies nothing |
+| Environment | lab (development/validation); the inventory model targets production/lt-vilnius-01 but applies nothing |
 | Runbook | required deliverable — the new switch playbook must be referenced by exactly one runbook (AGENTS §2); authored in this change class |
 | ADR | `docs/adr/0004-shared-n2048-switch-ownership.md` §4 gate 3, §Decision 2 |
 | PR | link (fill on open) |
@@ -45,7 +45,7 @@ ADR-0004 migration, not the migration itself.
 | --- | --- | --- |
 | Role | `ansible/roles/switch_baseline/` (`defaults/main.yml`, `tasks/main.yml`, `handlers/main.yml`, `meta/main.yml`, `templates/`, `README.md`) | inputs, outputs, verification, rollback (AGENTS §2) |
 | Playbook | `ansible/playbooks/baseline-switch.yml` | bounded target set; read-mostly by default |
-| Inventory model | `inventories/production/lt/lt-vilnius-01/host_vars/<switch-inventory-host>.yml` + `management_switches` group | VLAN/port model as data, not in the role (AGENTS §3) |
+| Inventory model | `inventories/production/lt-vilnius-01/host_vars/<switch-inventory-host>.yml` + `management_switches` group | VLAN/port model as data, not in the role (AGENTS §3) |
 | Offline harness | `ansible/tests/offline/` (switch fixtures + a `switch-offline.yml` playbook run) | mirrors the `dell_host_baseline` harness |
 | Runbook | `docs/runbooks/` entry for the switch playbook | AGENTS §2 one-playbook→one-runbook |
 

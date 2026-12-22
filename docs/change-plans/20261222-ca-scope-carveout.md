@@ -12,7 +12,7 @@
 | Change plan ID | `20261222-ca-scope-carveout` |
 | Title | Narrow SCOPE.md carve-out for the five central `ca-*` service VMs |
 | Change class | docs |
-| Environment | N/A (governance doc). The carve-out governs hub records that pertain to `production/lt/lt-vilnius-01`, but the edit itself touches no device. |
+| Environment | N/A (governance doc). The carve-out governs hub records that pertain to `production/lt-vilnius-01`, but the edit itself touches no device. |
 | Runbook | none — governance-doc change class needs no companion playbook (AGENTS §2 is one-directional). |
 | ADR | `docs/adr/0005-layered-ownership-map.md` §3 (Accepted 2026-12-22); dependency `docs/adr/0002` (Accepted 2026-12-22). |
 | PR | link (fill on open) |

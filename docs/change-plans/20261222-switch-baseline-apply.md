@@ -14,7 +14,7 @@
 | Change plan ID | `20261222-switch-baseline-apply` |
 | Title | Apply the N2048 VLAN/port model to the live device |
 | Change class | switch |
-| Environment | production/lt/lt-vilnius-01 |
+| Environment | production/lt-vilnius-01 |
 | Runbook | [`docs/runbooks/baseline-switch.md`](../runbooks/baseline-switch.md) (apply); [`docs/runbooks/verify-site.md`](../runbooks/verify-site.md) (pre/post drift); [`docs/runbooks/rotate-switch-credential.md`](../runbooks/rotate-switch-credential.md) (P0) |
 | Role / playbook | [`ansible/roles/switch_baseline/`](../../ansible/roles/switch_baseline/) · [`ansible/playbooks/baseline-switch.yml`](../../ansible/playbooks/baseline-switch.yml) |
 | ADR | `docs/adr/0004-shared-n2048-switch-ownership.md` §Decision 2, P3 |
@@ -46,7 +46,7 @@ validation of the NOS 6.7.x command surface.
 | --- | --- |
 | Device | Dell EMC N2048, fw 6.7.1.24, mgmt `10.10.10.2/24`, site `lt-vilnius-01` (from ADR-0004) |
 | Inventory hostname | `TODO(network-owners): <per ADR-0003 §1 grammar, e.g. lt-vilnius-01-<network-role>NN>` |
-| `asset_id` | `TODO(network-owners): <real N2048 asset_id>` — **must be filled into this plan before the apply PR**, which adds `inventories/production/lt/lt-vilnius-01/host_vars/<hostname>.yml` with `asset_id:`; `check_change_plan.py` requires that value to appear in this plan (class token `switch`) |
+| `asset_id` | `TODO(network-owners): <real N2048 asset_id>` — **must be filled into this plan before the apply PR**, which adds `inventories/production/lt-vilnius-01/host_vars/<hostname>.yml` with `asset_id:`; `check_change_plan.py` requires that value to appear in this plan (class token `switch`) |
 | Uplink kept up | `Gi1/0/48` (trunk to MikroTik RB5009) — **not** modified in this change |
 
 ### 3.2 Explicitly out of scope
@@ -81,7 +81,7 @@ validation of the NOS 6.7.x command surface.
 ```bash
 # Runs on: the control node, inside the window. Read-only first.
 cd ansible
-ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
   playbooks/verify-site.yml --limit <switch-host> -e verify_site_fail_on_drift=false
 # Confirm console reachable and revert staged before any write.
 ```
@@ -96,8 +96,8 @@ ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
 
 | # | Step | Command | Gate | Reversible? |
 | --- | --- | --- | --- | --- |
-| 1 | Add switch inventory (hostname, `asset_id`, VLAN/port model, credential env-var NAMES) | PR to `inventories/production/lt/lt-vilnius-01/` | this plan approved | revert PR |
-| 2 | Apply model to device | `ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml playbooks/baseline-switch.yml --limit <switch-host> -e custos_production_change_enabled=true -e custos_change_plan=docs/change-plans/20261222-switch-baseline-apply.md -e switch_baseline_apply=true -e switch_baseline_validated=true` | P0 done + lab-validated | whole-config revert |
+| 1 | Add switch inventory (hostname, `asset_id`, VLAN/port model, credential env-var NAMES) | PR to `inventories/production/lt-vilnius-01/` | this plan approved | revert PR |
+| 2 | Apply model to device | `ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml playbooks/baseline-switch.yml --limit <switch-host> -e custos_production_change_enabled=true -e custos_change_plan=docs/change-plans/20261222-switch-baseline-apply.md -e switch_baseline_apply=true -e switch_baseline_validated=true` | P0 done + lab-validated | whole-config revert |
 | 3 | Reload only if the model requires it | add `-e switch_baseline_allow_reload=true` | change plan names reload | restore prior config |
 
 ## 8. Verification

@@ -16,7 +16,7 @@
 #   # Offline/CI logic is exercised by tests/offline/switch-offline.yml, not here.
 #   ansible-playbook -i ../inventories/lab/hosts.yml playbooks/baseline-switch.yml --check --diff
 #   # Production (DISABLED this phase; gated):
-#   ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+#   ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
 #     playbooks/baseline-switch.yml --limit <switch-host> \
 #     -e custos_production_change_enabled=true \
 #     -e custos_change_plan=docs/change-plans/YYYYMMDD-<slug>.md

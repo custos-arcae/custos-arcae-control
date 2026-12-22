@@ -63,7 +63,7 @@ The executor must have:
 ```bash
 # Runs on: the control node, inside the maintenance window.
 cd ansible
-ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
   playbooks/baseline-switch.yml --limit <switch-host> --check --diff \
   -e custos_change_plan=docs/change-plans/<plan-id>.md
 ```
@@ -74,7 +74,7 @@ match intended site design.
 ### 4.2 Apply (only if validated)
 
 ```bash
-ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
   playbooks/baseline-switch.yml --limit <switch-host> \
   -e custos_production_change_enabled=true \
   -e custos_change_plan=docs/change-plans/<plan-id>.md \

@@ -274,6 +274,21 @@ jobs:
           ansible-playbook -i tests/offline/inventory.yml \
             tests/offline/baseline-offline.yml
 
+      - name: Offline fixture run of switch_baseline (no device contact)
+        # The switch_baseline role's device-free logic (contract assert,
+        # offline/apply exclusion, desired-config build, drift, audit). CI runs
+        # exactly one hardcoded fixture pair per playbook, so this step is
+        # REQUIRED for the switch fixture to execute at all — a fixture under
+        # tests/offline/ is otherwise silently ignored.
+        env:
+          ANSIBLE_BECOME_ASK_PASS: "False"
+        run: |
+          set -euo pipefail
+          ansible-playbook -i tests/offline/switch-inventory.yml \
+            tests/offline/switch-offline.yml --syntax-check
+          ansible-playbook -i tests/offline/switch-inventory.yml \
+            tests/offline/switch-offline.yml
+
       # Playbook-level regression tests. These drive the REAL operator entry
       # point (playbooks/baseline-hosts.yml) and the firmware catalogue verifier
       # against offline fixtures. They need ansible-playbook on PATH, so they

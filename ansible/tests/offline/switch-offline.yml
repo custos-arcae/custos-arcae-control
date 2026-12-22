@@ -1,0 +1,30 @@
+# ansible/tests/offline/switch-offline.yml
+#
+# CI-safe playbook that runs the switch_baseline role end to end WITHOUT
+# contacting a device. Mirrors baseline-offline.yml.
+#
+# How it stays offline:
+#   * The fixture inventory sets switch_baseline_offline=true and
+#     ansible_connection=local.
+#   * In offline mode the role makes no cli_command/cli_config calls
+#     (tasks/main.yml guards every device task on `not offline`).
+#   * No apply gate is set, so device mutation is unreachable; the role asserts
+#     offline is never combined with apply.
+#
+# Validates: the contract assert, the offline/apply mutual-exclusion assert, the
+# desired-config build, the drift computation, and the audit-event rendering.
+#
+# Run from the ansible/ directory:
+#   ansible-playbook -i tests/offline/switch-inventory.yml tests/offline/switch-offline.yml
+
+---
+- name: Offline fixture run of the switch_baseline role
+  hosts: management_switches
+  gather_facts: true
+  become: false
+  strategy: ansible.builtin.linear
+  any_errors_fatal: true
+  serial: 1
+
+  roles:
+    - role: switch_baseline

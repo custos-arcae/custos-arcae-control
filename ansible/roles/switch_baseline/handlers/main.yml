@@ -1,0 +1,12 @@
+# ansible/roles/switch_baseline/handlers/main.yml
+#
+# Handlers. A config reload is never implicit: it fires only when
+# switch_baseline_allow_reload is true (default false) AND an apply changed the
+# device. Without the gate the handler is notified but the command is skipped,
+# so no reload happens silently on a shared access switch (management-path risk).
+
+---
+- name: Reload switch configuration
+  ansible.netcommon.cli_command:
+    command: reload
+  when: switch_baseline_allow_reload | bool

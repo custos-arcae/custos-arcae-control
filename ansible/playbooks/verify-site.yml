@@ -1,0 +1,68 @@
+# ansible/playbooks/verify-site.yml
+#
+# READ-ONLY site verification playbook (AGENTS §2: every task here must be
+# idempotent, side-effect free, and safe to run WITHOUT a maintenance window).
+# It never mutates a device.
+#
+# Currently implements: N2048 switch config-drift detection (ADR-0004 §Decision 2,
+# P3) by reusing the switch_baseline role in a forced read-only mode — the role
+# builds the desired VLAN/port model from inventory, reads the live running-config
+# (a read-only `show running-config`), and reports drift. Additional subsystems
+# (proxmox, backup, monitoring) are added here only when their roles land.
+#
+# Runbook: docs/runbooks/verify-site.md (AGENTS §2: one playbook -> one runbook).
+#
+# Usage:
+#   ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+#     playbooks/verify-site.yml --limit <switch-host>
+#   # To make drift fail the run (e.g. in a scheduled check) instead of only
+#   # reporting it:
+#   ... -e verify_site_fail_on_drift=true
+
+---
+- name: Verify site (read-only)
+  hosts: management_switches
+  gather_facts: false
+  become: false
+  strategy: ansible.builtin.linear
+  # Verification is informational; one unreachable host must not abort the rest.
+  any_errors_fatal: false
+  serial: 1
+
+  vars:
+    # Belt-and-suspenders: pin the mutation gates off. Extra-vars (-e) still
+    # outrank these, which is why the pre_tasks assert below is the real guard.
+    switch_baseline_apply: false
+    switch_baseline_validated: false
+    switch_baseline_allow_reload: false
+
+  pre_tasks:
+    - name: Assert read-only verification contract
+      ansible.builtin.assert:
+        that:
+          - custos_environment is defined
+          - asset_id is defined and asset_id | length > 0
+          - switch_management is defined
+          - switch_management.address is defined
+          - not (switch_baseline_apply | bool)
+        fail_msg: >-
+          verify-site is READ-ONLY. It requires the switch inventory contract and
+          must not be run with switch_baseline_apply=true (extra-vars override the
+          play gate, so this assert is the enforcement). See AGENTS §2.
+        quiet: true
+      delegate_to: localhost
+
+  roles:
+    - role: switch_baseline
+
+  post_tasks:
+    - name: Signal switch config drift
+      ansible.builtin.assert:
+        that:
+          - switch_baseline_drift | default([]) | length == 0
+        fail_msg: >-
+          {{ inventory_hostname }} switch drift: {{ switch_baseline_drift | length }}
+          declared line(s) not present on the device.
+        success_msg: "{{ inventory_hostname }} switch config matches the declared model."
+        quiet: true
+      when: verify_site_fail_on_drift | default(false) | bool

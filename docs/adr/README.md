@@ -15,7 +15,7 @@ Format and conventions are defined in [ADR-0001](0001-record-architecture-decisi
 | [0004](0004-shared-n2048-switch-ownership.md) | System-of-record ownership for the shared Dell N2048 access switch | Accepted | 2026-11-28 | 2027-11-28 |
 | [0005](0005-layered-ownership-map.md) | Layered ownership map and system-of-record boundaries | Accepted | 2026-11-29 | 2027-11-29 |
 | [0006](0006-ca-host-split-placement.md) | ca-* control-plane host-split placement | Accepted | 2026-12-17 | 2027-06-17 |
-| [0007](0007-repository-visibility-classification.md) | Repository visibility classification | Proposed | 2026-12-19 | 2027-06-19 |
+| [0007](0007-repository-visibility-classification.md) | Repository visibility classification | Accepted | 2026-12-19 | 2027-06-19 |
 | [0008](0008-single-operator-interim-governance.md) | Single-operator interim governance (bounded owner admin-bypass merge) | Accepted | 2026-12-19 | 2027-03-29 |
 | [0009](0009-evidence-tamper-evidence-posture.md) | Evidence tamper-evidence posture (sole-operator window) | Proposed | 2026-12-21 | 2027-06-21 |
 | [0010](0010-central-evidence-home.md) | Central cross-project evidence home | Proposed | 2026-12-21 | 2027-06-21 |

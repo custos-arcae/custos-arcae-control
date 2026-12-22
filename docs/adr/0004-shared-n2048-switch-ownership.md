@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-11-28 |
 | Deciders | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers`, `@custos-arcae/network-owners` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | `custos-arcae-control` (hub), `custos-arcae-control-journey-of-life` (spoke), `journeyoflife-org/jol-infrastructure` |
@@ -192,7 +192,18 @@ as well but is handled by a **follow-on** decision (§Open questions 3), not her
 | GDPR Art. 5(1)(c) (data minimisation) | Deciders are role/team handles; no natural-person data introduced. |
 | GDPR Art. 32 (security of processing) | Remediation of the committed credential exposure is a precondition, not an afterthought. |
 
-## Open questions (require owner decision before acceptance)
+## Open questions (implementation-time; non-blocking to acceptance)
+
+> **Acceptance note (2026-12-22, owner):** the hub-ownership ruling for the shared
+> N2048 is **Accepted**; dependency **ADR-0002 is now Accepted**. Items below are
+> reclassified as implementation-time, non-blocking. Q1 (the switch is shared across
+> all four estates) is confirmed by its VLANs spanning every project.
+>
+> **Non-deferrable — NOT waived by this acceptance:** P0 (rotate the exposed N2048
+> privilege-15 password; redact the hash and SNMP engine ID from spoke dumps;
+> record rotation evidence in the restricted store) remains a live security
+> obligation and must be executed and evidenced before the hub acts as system of
+> record (GDPR Art. 32; ADR-0005 §4 non-deferrable).
 
 | # | Question | Blocks |
 | --- | --- | --- |

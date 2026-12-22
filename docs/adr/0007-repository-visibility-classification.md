@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-19 |
 | Review due | 2027-06-19 |
 | Deciders | `platform-leads`, `security-reviewers` |
@@ -25,6 +25,11 @@ There is no rule stating which repositories in the hub-and-spoke topology are
 public vs private, so visibility is currently accidental rather than governed.
 
 ## Decision
+
+**Adopted by the owner on 2026-12-22.** Dependencies ADR-0002 and ADR-0005 are
+Accepted. This records the classification policy only; the actual public→private
+visibility change remains a deliberate **owner GitHub-settings action** (see
+§Explicit note) and is **not** performed by this ADR or by the agent.
 
 Adopt a **visibility classification rule** applied per repository, and set
 `custos-arcae-control` accordingly.

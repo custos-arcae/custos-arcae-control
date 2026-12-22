@@ -49,7 +49,7 @@ from the hub.
 | Field | Value |
 | --- | --- |
 | Device | MikroTik RB5009, site `lt-vilnius-01`; inter-VLAN router, gateway of record `10.10.10.1` (from ADR-0004 §Context — the N2048 default-gateway) |
-| Inventory hostname | `TODO(network-owners): <per ADR-0003 §1 grammar, e.g. lt-vilnius-01-<network-role>NN>` |
+| Inventory hostname | `TODO(network-owners): <per ADR-0003 §1 grammar, e.g. lt-vilnius-01-<network-role>NN>` — **scaffolded** as placeholder `lt-vilnius-01-rtr-todo` (must be renamed to the real name, filename == hostname) |
 | `asset_id` | `TODO(network-owners): <real RB5009 asset_id>` — **must be filled into this plan before the apply PR**, which adds `inventories/production/lt-vilnius-01/host_vars/<hostname>.yml` with `asset_id:`; `check_change_plan.py` requires that value to appear in this plan (class token `switch`) |
 | Routed VLANs in scope | the estate VLAN set ADR-0012 §Context enumerates (MGMT-CORE 10 … OFFSITE-DR 90) — final list is a site decision, not invented here |
 | Trunk kept intact | `Gi1/0/48` ↔ RB5009 trunk — see §3.2; any change touching **both** devices is a coordinated plan (ADR-0012 §Decision 3) |
@@ -103,7 +103,8 @@ ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
 
 | # | Step | Command | Gate | Reversible? |
 | --- | --- | --- | --- | --- |
-| 1 | Add router inventory (hostname, `asset_id`, routed-interface/NAT/firewall model, credential env-var NAMES) | PR to `inventories/production/lt-vilnius-01/` | this plan approved | revert PR |
+| 1 | Add router inventory (hostname, `asset_id`, routed-interface/NAT/firewall model, credential env-var NAMES) — **scaffold opened** as `inventories/production/lt-vilnius-01/host_vars/lt-vilnius-01-rtr-todo.yml` + `management_routers` group, all identity values left empty/`TODO(network-owners)` (no invented asset_id/IP) | PR to `inventories/production/lt-vilnius-01/` | this plan approved | revert PR |
+| 1b | Fill real hostname + `asset_id` into §3.1 and rename the host_vars file to the real hostname | follow-up PR to `inventories/production/lt-vilnius-01/` | network-owners supply values | revert PR |
 | 2 | Apply model to device | `ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml playbooks/baseline-router.yml --limit <router-host> -e custos_production_change_enabled=true -e custos_change_plan=docs/change-plans/20261223-router-baseline-apply.md -e router_baseline_apply=true -e router_baseline_validated=true` | Q2 validated + Q3 hygiene done | whole-config revert |
 | 3 | Reboot **only if the plan names it** | add `-e router_baseline_allow_reboot=true` | rarely correct — RouterOS applies live; gate prevents implicit outage | restore prior config |
 

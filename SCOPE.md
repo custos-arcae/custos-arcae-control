@@ -46,6 +46,17 @@ redirected to the owning system.
 
 - **Runtime workloads.** VM/CT definitions, guest OS images, application
   configuration, Kubernetes manifests.
+
+  > **Named exception (ADR-0005 §3):** the hub **may** record the *provisioning
+  > definition* — guest creation, sizing, network attachment, and the service's
+  > own config — of exactly these five central infrastructure VMs:
+  > `ca-hermes-server`, `ca-mcp-server`, `ca-monitoring`, `ca-vault`,
+  > `ca-registry`. This is a **closed list**; adding a sixth requires a
+  > superseding ADR. The exception does **not** cover tenant application code or
+  > any `jol-*` / `vv-*` / `ja-*` guest, and every existing guard still applies
+  > (no secrets in Git, no personal data, production changes gated on a change
+  > plan, `host_vars/<inventory_hostname>.yml` naming invariant).
+
 - **Secrets themselves.** Passwords, API tokens, private keys, certificates,
   recovery seeds. These live in Ansible Vault / the external secret store,
   referenced from inventory by name only.

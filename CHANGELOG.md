@@ -51,9 +51,13 @@ if no plan is required) and name the affected environments.
   `ansible/playbooks/routeros-validation.yml` (LAB-only, never applies) plus a
   device-free offline fixture pair `router-validation-{inventory,offline}.yml`
   wired into `validate.yml` that proves the drift read-back detects a
-  declared-but-absent construct. Referenced by the `baseline-router` runbook
+  declared-but-absent construct. Referenced by the `validate-routeros` runbook
   (AGENTS §2). Does not run validation or grant `router_baseline_validated`.
   Plan: `docs/change-plans/20261223-routeros-lab-validation.md`.
+- `docs/runbooks/validate-routeros.md` — dedicated runbook for the
+  `routeros-validation.yml` harness (AGENTS §2 one-playbook→one-runbook); the
+  harness reference was moved out of `baseline-router.md` so it maps to exactly
+  one runbook, and the lab-validation plan now points at it.
 
 ### Environments affected
 - `lab` only. No production change in this release.

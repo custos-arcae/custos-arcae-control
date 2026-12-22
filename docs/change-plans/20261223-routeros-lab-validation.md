@@ -16,7 +16,7 @@
 | Title | Validate the RouterOS command/API surface for every modelled `router_baseline` construct |
 | Change class | switch |
 | Environment | lab (non-production RouterOS instance / CHR or spare RB device) |
-| Runbook | [`docs/runbooks/baseline-router.md`](../runbooks/baseline-router.md) (§3 prerequisite it satisfies) |
+| Runbook | [`docs/runbooks/validate-routeros.md`](../runbooks/validate-routeros.md) — this plan instantiates that change-class runbook (read-only harness `routeros-validation.yml`) |
 | ADR | `docs/adr/0012-rb5009-ownership.md` §Decision 4, §5 gate 3, §Open questions Q2 (Accepted 2026-12-23) |
 | PR | link (fill on open) |
 | Filed | 2026-12-23 |

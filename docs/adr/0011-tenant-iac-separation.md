@@ -270,3 +270,112 @@ required_version = "TODO(pin: >=1.x,<2.0)"
 - Proxmox provider version pin and per-tenant pool/node token scope —
   `TODO(security-reviewers)`.
 - Whether any hub-side Terraform ever exists — `§Open question #3`.
+
+## Appendix B — Reference: state & execution model (informative, non-normative)
+
+> **Status of this appendix:** the same deferral caveat as Appendix A applies —
+> nothing here is instantiated now. It records the *shape* of the four-tenant
+> state architecture (§7.3) and Ansible execution model (§7.4) so the build is
+> frozen on paper. All machine identity (control-node hostname/IP/asset_id,
+> backend endpoints, token scopes) is `TODO(<role>)`; inventing it is prohibited
+> (AGENTS §1.5). Verified estate facts may be cited (e.g. `prox01` = Dell R640,
+> asset_id `JBJ1BW2`, `10.60.60.10`); unverified ones may not.
+
+### B.1 The twelve logical state domains
+
+Each tenant splits state **by concern**, so a routine change to one concern never
+re-plans (or risks) another. Each `.tfstate` is one root module with its own
+`plan`/`apply`:
+
+| Tenant | State domains | Concern |
+| --- | --- | --- |
+| CUSTOS (central) | `management` · `security` · `monitoring` | shared platform: mgmt network, trust anchor (Vault/CA), infra monitoring |
+| JOL | `network` · `compute` · `services` | tenant VLAN/bridge/firewall · guest lifecycle · app-tier (trio, DB) |
+| JOLARCA | `network` · `compute` · `services` | as above, PCI-DSS SAQ-A scope |
+| VIAVITAE | `network` · `compute` · `services` | as above |
+
+These are **twelve logical state objects across four isolated backends** — not
+files kept in one `terraform-state/` folder. Physically each lives in its tenant
+spoke's remote backend (Appendix A §A.1).
+
+### B.2 Remote-backend properties (all mandatory per §3)
+
+A **supported remote backend** — in a self-hosted EU estate an S3-compatible
+store with Object Lock — must provide:
+
+1. **Encryption at rest** — server-side encryption under a customer-managed key;
+   the key *name* is referenced, never the value.
+2. **Encryption in transit** — TLS-only endpoint, certificate validation on.
+3. **State locking** — native S3 lock (`use_lockfile`, Terraform ≥1.10, TODO pin)
+   or a DynamoDB-class lock table; **one lock per (tenant, domain)**.
+4. **Versioning** — every prior state retained so a bad `apply` rolls back.
+5. **Access control** — least-privilege per tenant: JOL's identity can touch only
+   `jol/*` and cannot list `viavitae/`.
+6. **Recovery copies** — replication **plus a run restore drill**; an untested
+   backup is a hypothesis, not a control (§3.8, evidence per ADR-0010).
+7. **Separate project identities** — one credential per tenant (OIDC role or
+   scoped key) so state changes are attributable and a leaked token is
+   tenant-bounded.
+
+**Why not a private GitHub repo:** state holds plaintext IPs/hostnames/IDs, every
+clone is a full history copy, Git has no locking, and access control is
+repo-coarse. Git holds the **code**; the backend holds the **state**.
+
+### B.3 Proxmox dedicated restricted API identity (never `root@pam`)
+
+1. `root@pam` can destroy any guest on any node — one leak compromises all
+   tenants (fails SOC 2 CC6.1 / ISO 27001 A.8.2).
+2. Create **one realm user per tenant**, then an **API token** for it (revocable
+   independently of the password). *State-mutating → done under a change plan.*
+3. Put each tenant's guests in a **pool** (`pool/jol`, …) and grant the token a
+   **minimal role on that pool path only** (`/pool/jol`).
+4. Enable **privilege separation** on the token so its ACL is its own scope.
+5. Reference the token **ID** in config; inject the **secret** from Vault/OIDC at
+   apply time — never committed.
+
+Shape: **one user → one token → one minimal role → one pool path**, per tenant.
+
+### B.4 Ansible execution model mapped to the repo's real settings
+
+| §7.4 requirement | Where it is enforced today |
+| --- | --- |
+| Independent inventory | country-first `inventories/production/<cc>/<site-id>/` (ADR-0003); `host_vars/<inventory_hostname>.yml` name invariant; `unparsed_is_failed=True` fail-closed |
+| Separate SSH identities | one key per tenant + `IdentitiesOnly=yes`; per-tenant `UserKnownHostsFile`; `StrictHostKeyChecking=yes`, `host_key_checking=True` |
+| Dedicated Vault / secret refs | reference names not values (cf. `custos_oob_username_var: CUSTOS_LAB_IDRAC_USER`); per-tenant Vault namespace |
+| Restricted execution env | the dedicated control node (B.5); non-root `remote_user=costos-operator`, `become=False`, `become_ask_pass=True`; CI-matched pinned toolchain (`ansible==10.5.0`, exact Galaxy pins) |
+| Role-based access | CODEOWNERS per path; Proxmox pool roles; backend IAM roles; roles not persons (GDPR) |
+| Separate job history | per-tenant `log_path` + `log_plays` callback — **see B.6 defect** |
+| Production approval | change plan (AGENTS §6) + non-author code-owner review (AGENTS §5.1); reboots gated by `*_allow_reboot=false` |
+| No silent boundary crossing | hub coordinates + receives **metrics only**; never tenant source/PII/RAG/credentials/Art. 9 (ADR-0002 §3) |
+
+### B.5 The dedicated physical control node
+
+The Terraform+Ansible control plane runs on a **dedicated physical Ubuntu 24.04
+host that must survive a Proxmox loss** (it is the tool that rebuilds Proxmox, so
+it cannot be a guest on Proxmox). Its **hostname, IP and asset_id are
+`TODO(platform-leads)`** — the management VLAN `10.60.60.0/24` has no DHCP, so
+the address is static and **allocated by the owner from IPAM**, never guessed.
+Hardened as an execution node: per-tenant keys, no secrets at rest beyond
+references, CI-matched toolchain, per-tenant log paths, non-root operator user.
+
+### B.6 Per-tenant summary and known blockers
+
+| | CUSTOS | JOL | JOLARCA | VIAVITAE |
+| --- | --- | --- | --- | --- |
+| Spoke repo | hub (Ansible today) | `…-journey-of-life` | `…-jolarca-marketplace` | `…-viavitae` |
+| Data class | infra | **GDPR Art. 9** | **PCI-DSS SAQ-A** | GDPR standard |
+| Proxmox pool | `pool/custos` | `pool/jol` | `pool/jolarca` | `pool/viavitae` |
+| Backend | isolated `custos-*` | isolated `jol-*` | isolated `jolarca-*` | isolated `viavitae-*` |
+
+**Blockers to close before execution (recorded, not resolved here):**
+
+- **Capacity:** consolidating tenant trios onto `prox01` (~93 GiB) is RAM-blocked
+  (`ca-*` ~40 GB + trios ~84 GB ≈ 124 GB). Needs a RAM upgrade or a staggered
+  move.
+- **Audit logging:** `ansible.posix.log_plays` has been observed to **silently
+  fail to load** (duplicate collection versions) — a control that claims to log
+  but does not is worse than none; add a gate asserting the log is produced.
+- **`record_vars=True`** persists resolved variables at rest — a production
+  data-minimisation concern; tighten under its own ADR-guarded change class.
+- **Open question #1** (backend technology) and **#3** (any hub-side Terraform)
+  remain unanswered and gate B.2/B.1 becoming concrete.

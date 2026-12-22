@@ -37,6 +37,10 @@ if no plan is required) and name the affected environments.
   definition of exactly the five central `ca-*` service VMs (`ca-hermes-server`,
   `ca-mcp-server`, `ca-monitoring`, `ca-vault`, `ca-registry`); closed list, all
   existing guards preserved. Plan: `docs/change-plans/20261222-ca-scope-carveout.md`.
+- CODEOWNERS: bound `/provisioning/proxmox-ve/control-plane/` (the `ca-*` central
+  control-plane guests) to `@custos-arcae/virtualisation-owners`
+  `@custos-arcae/security-reviewers`, adding security sign-off for the trust-anchor
+  VMs (ADR-0005 §3 / open Q4). Stricter rule only; no existing owner relaxed.
 
 ### Environments affected
 - `lab` only. No production change in this release.

@@ -33,6 +33,10 @@ if no plan is required) and name the affected environments.
   control-plane hardening sprint). Roadmaps are index/planning artefacts, are
   deliberately outside the `docs/change-plans/` change-plan guard pattern, and
   authorise no change by themselves.
+- SCOPE.md **named exception (ADR-0005 §3)**: the hub may record the provisioning
+  definition of exactly the five central `ca-*` service VMs (`ca-hermes-server`,
+  `ca-mcp-server`, `ca-monitoring`, `ca-vault`, `ca-registry`); closed list, all
+  existing guards preserved. Plan: `docs/change-plans/20261222-ca-scope-carveout.md`.
 
 ### Environments affected
 - `lab` only. No production change in this release.

@@ -41,7 +41,7 @@ CLASS_BY_PATH: tuple[tuple[tuple[str, ...], str], ...] = (
     (("ansible/roles/proxmox_ve/", "provisioning/proxmox-ve/"), "proxmox-ve"),
     (("ansible/roles/proxmox_backup/",), "proxmox-backup"),
     (("ansible/roles/management_network/",), "management-network"),
-    (("ansible/roles/switch_baseline/",), "switch"),
+    (("ansible/roles/switch_baseline/", "ansible/roles/router_baseline/"), "switch"),
     (("ansible/roles/monitoring/",), "monitoring"),
 )
 

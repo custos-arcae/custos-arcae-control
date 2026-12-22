@@ -103,6 +103,7 @@ def test_detect_secrets_main_clean(monkeypatch) -> None:  # type: ignore[no-unty
 
 PROD_HOST = "inventories/production/lt/lt-vilnius-01/host_vars/LT-VIL-0001.yml"
 DELL_ROLE = "ansible/roles/dell_host_baseline/defaults/main.yml"
+ROUTER_ROLE = "ansible/roles/router_baseline/tasks/main.yml"
 
 
 def _plan(change_class: str, status: str, assets: str = "LT-VIL-0001") -> str:
@@ -199,3 +200,29 @@ def test_change_plan_template_does_not_count() -> None:
     )
     assert ok is False
     assert any("no docs/change-plans" in r for r in reasons)
+
+
+def test_change_plan_router_baseline_requires_switch_class() -> None:
+    # ansible/roles/router_baseline/ derives the "switch" class token (ADR-0012
+    # guard mapping). A production-touching router PR is covered only by a plan
+    # declaring class "switch".
+    plan = "docs/change-plans/20261223-router-apply.md"
+    ok, reasons = check_change_plan.evaluate(
+        [("M", PROD_HOST), ("M", ROUTER_ROLE), ("A", plan)],
+        {plan: _plan("switch", "Approved")},
+        {PROD_HOST: "asset_id: LT-VIL-0001\n"},
+    )
+    assert ok is True, reasons
+
+
+def test_change_plan_router_baseline_rejects_management_network_class() -> None:
+    # The router_baseline class is "switch", not "management-network"; a plan
+    # declaring the wrong class is rejected as unrelated.
+    plan = "docs/change-plans/20261223-router-apply.md"
+    ok, reasons = check_change_plan.evaluate(
+        [("M", PROD_HOST), ("M", ROUTER_ROLE), ("A", plan)],
+        {plan: _plan("management-network", "Approved")},
+        {PROD_HOST: "asset_id: LT-VIL-0001\n"},
+    )
+    assert ok is False
+    assert any("change class" in r for r in reasons)

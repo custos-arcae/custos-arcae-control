@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-11-26 |
 | Deciders | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | `custos-arcae-control` inventory layout; naming convention for all `custos-arcae` sites and spokes |
@@ -190,7 +190,15 @@ deployments from the point it is accepted.
 | ISO 27001 A.5.9 / A.8.32 (inventory of assets, change management) | Every asset name resolves to owner + site + role; hardware inventory fields carry asset ID and location. |
 | GDPR Art. 5(1)(c) (data minimisation) | Owner codes are project/team identifiers, never natural persons. |
 
-## Open implementation items (owner decision required before acceptance)
+## Open implementation items (implementation-time; non-blocking to acceptance)
+
+> **Acceptance note (2026-12-22, owner):** ADR-0003 is **Accepted**; the naming
+> grammar and country-first convention (§1–§5) are authoritative for **new**
+> deployments. The items below are reclassified as **implementation-time
+> decisions that do not block acceptance** — each is settled in the relevant site
+> change plan before that site is commissioned. Item 4 stays a live constraint:
+> per-site CODEOWNERS lines are inert until an admin creates the site teams with
+> write access (AGENTS §5.1).
 
 | # | Item | Blocks |
 | --- | --- | --- |

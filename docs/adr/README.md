@@ -11,8 +11,8 @@ Format and conventions are defined in [ADR-0001](0001-record-architecture-decisi
 | --- | --- | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted | 2026-11-24 | 2027-11-24 |
 | [0002](0002-multi-project-architecture.md) | Multi-project autonomous control-plane architecture | Accepted | 2026-11-25 | 2027-11-25 |
-| [0003](0003-site-identity-and-naming.md) | Site identity, host naming, and inventory directory convention | Proposed | 2026-11-26 | 2027-11-26 |
-| [0004](0004-shared-n2048-switch-ownership.md) | System-of-record ownership for the shared Dell N2048 access switch | Proposed | 2026-11-28 | 2027-11-28 |
+| [0003](0003-site-identity-and-naming.md) | Site identity, host naming, and inventory directory convention | Accepted | 2026-11-26 | 2027-11-26 |
+| [0004](0004-shared-n2048-switch-ownership.md) | System-of-record ownership for the shared Dell N2048 access switch | Accepted | 2026-11-28 | 2027-11-28 |
 | [0005](0005-layered-ownership-map.md) | Layered ownership map and system-of-record boundaries | Accepted | 2026-11-29 | 2027-11-29 |
 | [0006](0006-ca-host-split-placement.md) | ca-* control-plane host-split placement | Proposed | 2026-12-17 | 2027-06-17 |
 | [0007](0007-repository-visibility-classification.md) | Repository visibility classification | Proposed | 2026-12-19 | 2027-06-19 |

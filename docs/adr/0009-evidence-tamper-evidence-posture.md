@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-21 |
 | Deciders | `@custos-arcae/security-reviewers`, `@custos-arcae/platform-leads` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | All `custos-arcae` evidence stores (`/opt/projects/<project>/evidence/`, future central evidence home) |
@@ -130,9 +130,9 @@ the owner's.
 
 ## Decision
 
-_(To be completed by the owner. This ADR does not self-adopt.)_
+**Adopted by the owner on 2026-12-22.**
 
-Owner decision: ____ on ____
+Owner decision: **Option A** — tamper-evident now (gitsign/cosign-signed, hash-chained evidence on a protected branch); **Option B** (S3 Object Lock, Compliance mode) recorded as the target state for the Lithuania launch. While Option A is operative, the word "immutable" must not be used for evidence. Enabling signing is a separate change plan.
 
 ## Compliance mapping
 

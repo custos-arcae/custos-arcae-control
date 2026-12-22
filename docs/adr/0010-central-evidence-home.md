@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-21 |
 | Deciders | `@custos-arcae/security-reviewers`, `@custos-arcae/platform-leads` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | All `custos-arcae` repositories and the (undecided) central evidence location |
@@ -145,9 +145,9 @@ Recommendation only; the decision line is the owner's.
 
 ## Decision
 
-_(To be completed by the owner. This ADR does not self-adopt.)_
+**Adopted by the owner on 2026-12-22.**
 
-Owner decision: ____ on ____
+Owner decision: **Option A** — a dedicated `custos-arcae-evidence` store outside the hub and product repos, append-only, referenced by hash (integrity per ADR-0009 Option A); **Option B** (Object-Lock bucket) converges at the Lithuania launch; **Option C** rejected. Creating the store and enabling its write path are separate change plans.
 
 ## Compliance mapping
 

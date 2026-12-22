@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-22 |
 | Deciders | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | `custos-arcae` hub (`custos-arcae-control`) and the three project spokes; the deferred introduction of Proxmox/cloud Terraform |
@@ -134,7 +134,7 @@ during the deferral window is explicitly out of scope.
 | A | One hub `infrastructure/terraform/environments/{4 tenants}` tree | **Rejected** | Merges Art. 9 + PCI estates into one CI/CODEOWNERS blast radius; re-adds SCOPE-rejected dirs without cause; conflates tenant with environment. |
 | B | One Terraform backend with four workspace prefixes | **Rejected** | Shared state bucket + shared lock is a shared blast radius; a single state compromise touches every tenant. |
 | C | New short-named repos (`jol-control`, `jolarca-control`, `viavitae-control`) | **Rejected** | Fails the ADR-0005 §6 threefold repo test; canonical spoke names already exist. |
-| — | **Chosen:** four roots in four spokes, per-tenant isolated backends, deferred until build-out | **Accepted (proposed)** | Preserves ADR-0002 isolation, satisfies the owner's separation intent, keeps one governed system of record today. |
+| — | **Chosen:** four roots in four spokes, per-tenant isolated backends, deferred until build-out | **Accepted** | Preserves ADR-0002 isolation, satisfies the owner's separation intent, keeps one governed system of record today. |
 
 ## Consequences
 
@@ -184,9 +184,11 @@ during the deferral window is explicitly out of scope.
 
 ## Decision
 
-_(To be completed by the owner. This ADR does not self-adopt.)_
+**Adopted by the owner on 2026-12-22.**
 
-Owner decision: ____ on ____
+Owner decision: **Accepted as written** — the hub `infrastructure/` tree is **rejected**; the four Terraform root configurations and their isolated encrypted state live in the **four tenant spokes** (+ `custos-arcae-shared` for the reusable backend module); Proxmox/cloud Terraform stays **deferred** until the ~30-server / ~1,200-guest trigger.
+
+> **Dependency note (recorded, not resolved by this acceptance):** the header declares a dependency on ADR-0002 and ADR-0005 reaching `Accepted`; both remain `Proposed` at the time of this acceptance. The owner adopts 0011 as the placement ruling ahead of them; its §2/§3 constraints are consistent with ADR-0002/0005. Closing 0002/0005 is tracked as a follow-up.
 
 ## Review
 

@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-23 |
 | Deciders | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers`, `@custos-arcae/network-owners` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | `custos-arcae` hub (`custos-arcae-control`), the project spokes, and the pre-existing per-project infra repos |
@@ -107,7 +107,7 @@ ADR-0005 §4). Identifying that interim location is an open question, not assume
 | A | Leave the RB5009 owned by a tenant repo (status quo) | **Rejected** | Ownership inversion; one tenant authorises shared Zone-1 changes; hub cannot model a device it owns by zone. |
 | B | Fold the router into `management_network` or `switch_baseline` | **Rejected** | Mixes L3 routing/firewall with L2 switching or host mgmt networking; wider review blast radius and blurrier drift scope. |
 | C | Create a dedicated `custos-arcae-network` repository | **Deferred** | Premature for a single site; the hub already declares network roles in scope. Revisit at EU multi-site expansion (ADR-0002 Phase 5), which may supersede this. |
-| — | **Chosen:** hub owns the RB5009 via a dedicated `router_baseline` role, declarative + offline-tested | **Accepted (proposed)** | Aligns with ADR-0002 zones and ADR-0004 precedent; single machine-verifiable truth; secrets out of Git; no cross-tenant leakage. |
+| — | **Chosen:** hub owns the RB5009 via a dedicated `router_baseline` role, declarative + offline-tested | **Accepted** | Aligns with ADR-0002 zones and ADR-0004 precedent; single machine-verifiable truth; secrets out of Git; no cross-tenant leakage. |
 
 ## Consequences
 
@@ -136,7 +136,16 @@ ADR-0005 §4). Identifying that interim location is an open question, not assume
 | ISO 27001 A.8.22 (network segregation) | Declarative routing/firewall model makes the L3 boundary reviewable and verifiable. |
 | GDPR Art. 5(1)(c) (data minimisation) | Deciders are roles; no personal data introduced. |
 
-## Open questions (require owner decision before acceptance)
+## Open questions (implementation-time; non-blocking to acceptance)
+
+> **Acceptance note (2026-12-23, owner):** the architectural ruling — hub is the
+> system of record for the RB5009, modelled via a dedicated `router_baseline` role
+> (L3, declarative + offline-tested, credentials by name only) — is **Accepted**.
+> The questions below are reclassified as **implementation-time decisions that do
+> not block the ruling itself**. They must be settled before the migration
+> executes (§5 gates 1–5); several feed directly into the router_baseline build
+> plan (`docs/change-plans/20261223-router-baseline-build.md`), which is itself
+> contingent on this acceptance. **No question is answered or fabricated here.**
 
 | # | Question | Blocks |
 | --- | --- | --- |
@@ -147,9 +156,21 @@ ADR-0005 §4). Identifying that interim location is an open question, not assume
 
 ## Decision
 
-_(To be completed by the owner. This ADR does not self-adopt.)_
+**Adopted by the owner on 2026-12-23.**
 
-Owner decision: ____ on ____
+Owner decision: **Accepted as written** — `custos-arcae-control` (the hub) is the
+system of record for the shared MikroTik RB5009 as **Zone-1** infrastructure
+(ADR-0002 §3), modelled via a **dedicated `router_baseline` role** at L3 (L2 stays
+with `switch_baseline`), declarative, offline-tested, credentials referenced by
+name only, and no raw RouterOS export imported. The `Gi1/0/48` ↔ RB5009 trunk is
+governed by a **coordinated change plan naming both devices**. RouterOS apply
+remains **off by default** until lab-validated (mirrors ADR-0004 open Q2).
+
+**Acceptance ≠ execution.** This decision does **not** authorise any device
+change, repository creation, `router_baseline` code, or migration step. Those
+follow under their own change plans once §5 gates are satisfied (AGENTS §6).
+
+**Dependencies satisfied:** ADR-0002, ADR-0004, ADR-0005 are all `Accepted`.
 
 ## Review
 

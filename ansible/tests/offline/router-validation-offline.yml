@@ -1,0 +1,36 @@
+# ansible/tests/offline/router-validation-offline.yml
+#
+# CI-safe device-free harness that proves the router_baseline drift read-back
+# DETECTS a declared-but-absent construct (ADR-0012 open Q2 / lab-validation plan
+# section 9 step 5). The fixture inventory supplies a device dump that omits one
+# firewall rule; the expected drift is exactly that one line. No device is touched
+# (router_baseline_offline=true, ansible_connection=local).
+#
+# Run from the ansible/ directory:
+#   ansible-playbook -i tests/offline/router-validation-inventory.yml tests/offline/router-validation-offline.yml
+
+---
+- name: Offline router_baseline drift read-back harness
+  hosts: management_routers
+  gather_facts: true
+  become: false
+  strategy: ansible.builtin.linear
+  any_errors_fatal: true
+  serial: 1
+
+  roles:
+    - role: router_baseline
+
+  post_tasks:
+    - name: Assert drift detects exactly the one omitted construct
+      ansible.builtin.assert:
+        that:
+          - router_baseline_drift | default([]) | length == 1
+          - "'/ip firewall filter add chain=input action=accept comment=allow-established' in router_baseline_drift"
+        fail_msg: >-
+          Drift read-back did not report exactly the single expected missing line
+          (got {{ router_baseline_drift | default([]) | length }} line(s):
+          {{ router_baseline_drift | default([]) }}). The model<->dump diff is not
+          behaving as the validation harness requires.
+        success_msg: "Drift read-back correctly detected the one omitted construct."
+        quiet: true

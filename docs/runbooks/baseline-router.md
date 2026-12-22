@@ -4,6 +4,7 @@
 | --- | --- |
 | Change class | `switch` (guard maps `ansible/roles/router_baseline/` → `switch`, PR #38) |
 | Playbook | [`ansible/playbooks/baseline-router.yml`](../../ansible/playbooks/baseline-router.yml) |
+| Validation playbook | [`ansible/playbooks/routeros-validation.yml`](../../ansible/playbooks/routeros-validation.yml) — read-only lab-validation harness (ADR-0012 open Q2), run before any apply |
 | Role | [`ansible/roles/router_baseline/`](../../ansible/roles/router_baseline/) |
 | Governing ADR | [`docs/adr/0012-rb5009-ownership.md`](../adr/0012-rb5009-ownership.md) §Decision 2/5 |
 | Change plan | Required for production. Instantiate [`docs/change-plans/template.md`](../change-plans/template.md). |

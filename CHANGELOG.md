@@ -47,6 +47,13 @@ if no plan is required) and name the affected environments.
   counterpart of `switch_baseline`). Model/gated only — apply is off until
   RouterOS lab-validation (ADR-0012 open Q2); no device change. Plan:
   `docs/change-plans/20261223-router-baseline-build.md`.
+- RouterOS lab-validation **harness** (ADR-0012 open Q2): read-only
+  `ansible/playbooks/routeros-validation.yml` (LAB-only, never applies) plus a
+  device-free offline fixture pair `router-validation-{inventory,offline}.yml`
+  wired into `validate.yml` that proves the drift read-back detects a
+  declared-but-absent construct. Referenced by the `baseline-router` runbook
+  (AGENTS §2). Does not run validation or grant `router_baseline_validated`.
+  Plan: `docs/change-plans/20261223-routeros-lab-validation.md`.
 
 ### Environments affected
 - `lab` only. No production change in this release.

@@ -1,0 +1,72 @@
+# ansible/playbooks/routeros-validation.yml
+#
+# RouterOS lab-validation HARNESS (ADR-0012 open Q2; governed by
+# docs/change-plans/20261223-routeros-lab-validation.md). LAB-ONLY and READ-ONLY:
+# it never pushes config. It builds the declared model, runs the drift read-back,
+# and emits the operator's per-construct idempotency checklist.
+#
+# Modes:
+#   * default (offline): model build + drift against router_baseline_fixture_actual
+#     — no device, used for structure/logic review.
+#   * live lab: `-e router_baseline_offline=false` against a NON-PRODUCTION
+#     RouterOS device so the operator observes whether the `/export verbose`
+#     read-back line-matches the model (plan section 9 step 5) and manually confirms
+#     per-construct idempotency (apply twice -> second run unchanged) OUTSIDE this
+#     gated role. This playbook itself does not apply (apply stays refused).
+#
+# Runbook: docs/runbooks/baseline-router.md (AGENTS §2: one playbook -> one runbook).
+#
+# Usage:
+#   # Runs on: the control node, against the LAB inventory only (no production).
+#   ansible-playbook -i ../inventories/lab/hosts.yml playbooks/routeros-validation.yml
+#   # Live read-back against a lab RouterOS device (still apply-off, read-only):
+#   ansible-playbook -i ../inventories/lab/hosts.yml playbooks/routeros-validation.yml \
+#     -e router_baseline_offline=false
+
+---
+- name: RouterOS lab-validation harness (read-only, non-production)
+  hosts: management_routers
+  gather_facts: false
+  become: false
+  strategy: ansible.builtin.linear
+  any_errors_fatal: true
+  serial: 1
+
+  vars:
+    # The harness never mutates a device: every gate stays off and is asserted.
+    router_baseline_apply: false
+    router_baseline_validated: false
+    router_baseline_allow_reboot: false
+
+  pre_tasks:
+    - name: Refuse production and any apply in the validation harness
+      ansible.builtin.assert:
+        that:
+          - custos_environment is defined
+          - custos_environment == 'lab'
+          - not (router_baseline_apply | bool)
+          - not (router_baseline_validated | bool) or (router_baseline_offline | bool)
+        fail_msg: >-
+          routeros-validation.yml is LAB-ONLY and READ-ONLY (ADR-0012 Q2). It must
+          not run against production and must never apply config; granting
+          router_baseline_validated happens only AFTER this validation is recorded
+          in the plan section 9, not by this playbook. See
+          docs/runbooks/baseline-router.md and docs/change-plans/20261223-routeros-lab-validation.md.
+        quiet: true
+      delegate_to: localhost
+
+  roles:
+    - role: router_baseline
+
+  post_tasks:
+    - name: Emit the per-construct idempotency checklist for the operator
+      ansible.builtin.debug:
+        msg:
+          - "RouterOS validation checklist (run each against the LAB device; re-apply must show changed=false):"
+          - "1) routed interface: /interface vlan add + /ip address add -> automatable? [automatable|CLI-only|partial]"
+          - "2) NAT: /ip firewall nat add -> automatable? [automatable|CLI-only|partial]"
+          - "3) firewall filter: /ip firewall filter add -> automatable? [automatable|CLI-only|partial]"
+          - "4) management access: /ip service settings -> automatable? [automatable|CLI-only|partial]"
+          - "5) drift read-back: does /export verbose line-match the model? [reliable|unreliable]"
+          - "Read-back for {{ inventory_hostname }}: {{ router_baseline_drift | default([]) | length }} line(s) differ from the model."
+          - "Record verdicts in plan 20261223-routeros-lab-validation.md section 9 (restricted store, ADR-0010)."

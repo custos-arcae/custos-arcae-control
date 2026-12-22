@@ -304,6 +304,20 @@ jobs:
           ansible-playbook -i tests/offline/router-inventory.yml \
             tests/offline/router-offline.yml
 
+      - name: Offline fixture run of router_baseline validation (drift read-back)
+        # Device-free proof that the drift read-back detects a declared-but-absent
+        # construct (ADR-0012 open Q2 / lab-validation plan section 9 step 5). CI runs
+        # one hardcoded fixture pair per playbook, so this step is REQUIRED or the
+        # fixture is silently ignored.
+        env:
+          ANSIBLE_BECOME_ASK_PASS: "False"
+        run: |
+          set -euo pipefail
+          ansible-playbook -i tests/offline/router-validation-inventory.yml \
+            tests/offline/router-validation-offline.yml --syntax-check
+          ansible-playbook -i tests/offline/router-validation-inventory.yml \
+            tests/offline/router-validation-offline.yml
+
       # Playbook-level regression tests. These drive the REAL operator entry
       # point (playbooks/baseline-hosts.yml) and the firmware catalogue verifier
       # against offline fixtures. They need ansible-playbook on PATH, so they

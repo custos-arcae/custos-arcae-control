@@ -18,7 +18,7 @@ Format and conventions are defined in [ADR-0001](0001-record-architecture-decisi
 | [0007](0007-repository-visibility-classification.md) | Repository visibility classification | Accepted | 2026-12-19 | 2027-06-19 |
 | [0008](0008-single-operator-interim-governance.md) | Single-operator interim governance (bounded owner admin-bypass merge) | Accepted | 2026-12-19 | 2027-03-29 |
 | [0009](0009-evidence-tamper-evidence-posture.md) | Evidence tamper-evidence posture (sole-operator window) | Accepted | 2026-12-21 | 2027-06-21 |
-| [0010](0010-central-evidence-home.md) | Central cross-project evidence home | Proposed | 2026-12-21 | 2027-06-21 |
+| [0010](0010-central-evidence-home.md) | Central cross-project evidence home | Accepted | 2026-12-21 | 2027-06-21 |
 | [0011](0011-tenant-iac-separation.md) | Tenant IaC separation — where Terraform roots and per-tenant state live | Accepted | 2026-12-22 | 2027-12-22 |
 
 ## Status values

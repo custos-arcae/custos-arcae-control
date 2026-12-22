@@ -11,7 +11,7 @@
 | --- | --- |
 | Change plan ID | `20261223-router-baseline-build` |
 | Title | Build `router_baseline` role + router playbook + inventory model + offline fixture |
-| Change class | management-network |
+| Change class | switch |
 | Environment | lab (development/validation); the inventory model targets production/lt-vilnius-01 but applies nothing |
 | Runbook | required deliverable — the new router playbook must be referenced by exactly one runbook (AGENTS §2) |
 | ADR | `docs/adr/0012-rb5009-ownership.md` (**Proposed** — dependency, not yet Accepted) |
@@ -53,15 +53,14 @@ read-only, and later applied under its own plan — the L3 counterpart of
 - The N2048↔RB5009 trunk change (coordinated apply plan, ADR-0012 §Decision 3).
 - Committing any credential value — Vault/env-var names only.
 
-### 3.3 Asset coverage & guard gap (must resolve before the build PR)
+### 3.3 Asset coverage (guard mapping in place)
 
 - The router `asset_id` is **not** recorded here and must not be invented:
   `TODO(network-owners): RB5009 asset_id`.
-- **CI guard gap:** `check_change_plan.py` maps `ansible/roles/switch_baseline/` →
-  token `switch`, but has **no entry for `ansible/roles/router_baseline/`**. Until a
-  mapping is added (a separate **ci** change class — e.g. `router_baseline` →
-  `management-network` or a new `router` token), a router production PR would not be
-  class-gated. Track this as a prerequisite (§5).
+- **Guard mapping (done):** `check_change_plan.py` derives token **`switch`** for
+  `ansible/roles/router_baseline/` (grouped with `switch_baseline`, landed via
+  PR #38). This plan therefore declares Change class **`switch`**, so a
+  production-touching router PR is class-gated to match.
 
 ## 4. Maintenance window
 
@@ -73,8 +72,8 @@ Omitted with justification (template §4).
 - [ ] **ADR-0012 is `Accepted`** (currently `Proposed`) — hard blocker.
 - [ ] ADR-0012 open questions resolved enough to design: RouterOS automatability
   (Q2), the interim system of record (Q1), and the role name (Q4).
-- [ ] **Guard mapping added** for `router_baseline` (or an explicit decision to reuse
-  `management-network`), so router production PRs are class-gated (§3.3).
+- [x] **Guard mapping added** for `router_baseline` → `switch` (landed via PR #38);
+  this plan declares Change class `switch` to match (§3.3).
 - [ ] Role ships an `ansible.builtin.assert` fail-fast on missing inventory vars (AGENTS §3).
 - [ ] Reboot/reload gated by a `router_baseline_allow_reboot`-style var defaulting false; handlers used for config apply (AGENTS §3).
 - [ ] Offline harness runs device-free and passes in CI (AGENTS §5).
@@ -104,7 +103,7 @@ ansible-playbook -i ../inventories/lab/hosts.yml --syntax-check playbooks/baseli
 | 4 | Add offline fixtures + **wire a `validate.yml` step** (hardcoded-pair harness) | CI green | yes |
 | 5 | Author `baseline-router.md` runbook (AGENTS §2) | link resolves | yes |
 | 6 | Add router read-only drift check to `verify-site.yml` | verify gate | yes |
-| 7 | (separate ci change class) add `router_baseline` → class token in the guard | guard test green | yes |
+| 7 | ~~add `router_baseline` → class token in the guard~~ **done via PR #38** | — | — |
 
 ## 8. Verification
 

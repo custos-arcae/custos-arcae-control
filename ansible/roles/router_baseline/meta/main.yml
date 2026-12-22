@@ -1,0 +1,84 @@
+# ansible/roles/router_baseline/meta/main.yml
+#
+# Role metadata. No dependencies: the router baseline must not pull in roles that
+# could mutate other devices. min_ansible_version matches the CI pin
+# (ansible-core 2.17.x).
+
+---
+galaxy_info:
+  role_name: router_baseline
+  namespace: custos_arcae
+  author: Custos ARCAE network-owners (team, not individual — GDPR)
+  description: >-
+    Model and verify the shared MikroTik RB5009 inter-VLAN router declaratively:
+    routed interfaces, NAT and firewall filter rules, and management access,
+    driven from inventory. Device mutation is gated and off by default.
+  company: Custos ARCAE
+  license: Proprietary
+  min_ansible_version: "2.17"
+  # No galaxy_info.platforms: the target is a network RouterOS device, not an OS
+  # the Galaxy platform enum models. Omitting it is schema-valid and honest.
+  galaxy_tags:
+    - network
+    - router
+    - mikrotik
+    - rb5009
+    - routeros
+    - baseline
+
+dependencies: []
+
+argument_specs:
+  main:
+    short_description: Baseline the shared MikroTik RB5009 inter-VLAN router.
+    description:
+      - Builds the desired routed-interface/NAT/firewall model from inventory and
+        reports drift.
+      - Mutates the device only when the corresponding gate is set AND the
+        RouterOS command surface is lab-validated.
+    author: Custos ARCAE network-owners
+    options:
+      router_baseline_offline:
+        type: bool
+        default: false
+        description: >-
+          CI/test affordance that suppresses all device calls and reads the
+          current config from router_baseline_fixture_actual. Mutually exclusive
+          with every apply gate.
+      router_baseline_fixture_actual:
+        type: list
+        elements: str
+        default: []
+        description: Offline stand-in for the device config lines.
+      router_baseline_apply:
+        type: bool
+        default: false
+        description: Master switch for any device mutation.
+      router_baseline_validated:
+        type: bool
+        default: false
+        description: >-
+          Lab-validation gate for the RouterOS command/API surface. Apply is
+          refused while false (ADR-0012 open Q2).
+      router_baseline_allow_reboot:
+        type: bool
+        default: false
+        description: >-
+          Allow a device reboot. Requires apply + validated + a change plan
+          naming the reboot. Never implicit; rarely the correct action on a
+          live-routing shared router.
+      router_baseline_routed_interfaces:
+        type: list
+        elements: dict
+        default: []
+        description: Desired routed interfaces as {vlan, name, address}; inventory-supplied.
+      router_baseline_nat:
+        type: list
+        elements: dict
+        default: []
+        description: Desired NAT rules as {name, action}; inventory-supplied.
+      router_baseline_firewall:
+        type: list
+        elements: dict
+        default: []
+        description: Desired firewall filter rules as {name, chain, action}; inventory-supplied.

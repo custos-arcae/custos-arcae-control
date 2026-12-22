@@ -1,0 +1,62 @@
+# Offline fixture inventory for CI (router_baseline).
+#
+# Exercises the router_baseline role's LOCAL logic (contract assert, desired-
+# config build, drift computation, audit event) WITHOUT contacting any device.
+# The host uses ansible_connection=local and the role runs with
+# router_baseline_offline=true, which suppresses all cli_command/cli_config
+# calls (see ansible/roles/router_baseline/tasks/main.yml).
+#
+# TEST FIXTURE ONLY — never used against lab or production; contains no
+# credentials. Addresses are RFC 5737 documentation ranges.
+
+---
+all:
+  vars:
+    custos_environment: lab
+    custos_site: ci-offline
+    router_baseline_offline: true
+    router_baseline_apply: false
+    router_baseline_validated: false
+    router_baseline_allow_reboot: false
+    # Desired model (site data would come from inventory in a real run).
+    router_baseline_routed_interfaces:
+      - vlan: 10
+        name: MGMT-CORE
+        address: 192.0.2.1/24
+      - vlan: 60
+        name: PROXMOX
+        address: 192.0.2.60/24
+    router_baseline_nat:
+      - name: masq-wan
+        action: masquerade
+    router_baseline_firewall:
+      - name: drop-invalid
+        chain: input
+        action: drop
+      - name: allow-established
+        chain: input
+        action: accept
+    # Fixture "actual" equals the desired lines so drift computes to zero,
+    # proving the model->drift path is deterministic and idempotent.
+    router_baseline_fixture_actual:
+      - "/interface vlan add name=vlan10 vlan-id=10"
+      - "/ip address add address=192.0.2.1/24 interface=vlan10"
+      - "/interface vlan add name=vlan60 vlan-id=60"
+      - "/ip address add address=192.0.2.60/24 interface=vlan60"
+      - "/ip firewall nat add comment=masq-wan action=masquerade"
+      - "/ip firewall filter add chain=input action=drop comment=drop-invalid"
+      - "/ip firewall filter add chain=input action=accept comment=allow-established"
+    custos_audit_log_path: "/tmp/custos-ci-router-offline-audit.jsonl"
+
+  children:
+    management_routers:
+      hosts:
+        ci-offline-rt-01.test:
+          ansible_connection: local
+          ansible_host: 127.0.0.1
+          asset_id: CI-OFFLINE-RT-0001
+          router_management:
+            address: 192.0.2.1
+            # Credential env-var NAMES only; never values.
+            user_var: CUSTOS_ROUTER_USER
+            password_var: CUSTOS_ROUTER_PASS  # pragma: allowlist secret (env-var NAME, not a value; requires CODEOWNER approval)

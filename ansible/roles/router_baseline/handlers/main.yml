@@ -1,0 +1,15 @@
+# ansible/roles/router_baseline/handlers/main.yml
+#
+# Handlers. A router reboot is never implicit: it fires only when
+# router_baseline_allow_reboot is true (default false) AND an apply changed the
+# device. Without the gate the handler is notified but the command is skipped,
+# so no reboot happens silently on a shared Zone-1 router (whole-plane outage
+# risk — this device routes every estate VLAN). RouterOS normally applies config
+# live, so a reboot is rarely the correct action; the gate is a guard, not a
+# normal workflow step.
+
+---
+- name: Reboot router configuration
+  ansible.netcommon.cli_command:
+    command: /system reboot
+  when: router_baseline_allow_reboot | bool

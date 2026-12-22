@@ -4,8 +4,8 @@
 | --- | --- |
 | Change class | `verify` |
 | Playbook | [`ansible/playbooks/verify-site.yml`](../../ansible/playbooks/verify-site.yml) |
-| Roles exercised | [`switch_baseline`](../../ansible/roles/switch_baseline/) (read-only) |
-| Governing ADR | [`docs/adr/0004-shared-n2048-switch-ownership.md`](../adr/0004-shared-n2048-switch-ownership.md) §Decision 2, P3 |
+| Roles exercised | [`switch_baseline`](../../ansible/roles/switch_baseline/) (read-only), [`router_baseline`](../../ansible/roles/router_baseline/) (read-only) |
+| Governing ADR | [`docs/adr/0004-shared-n2048-switch-ownership.md`](../adr/0004-shared-n2048-switch-ownership.md) §Decision 2, P3; [`docs/adr/0012-rb5009-ownership.md`](../adr/0012-rb5009-ownership.md) §Decision 2 |
 | Change plan | **Not required** — read-only, side-effect-free, safe without a maintenance window (AGENTS §2) |
 | Approvers (CODEOWNERS) | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers` |
 
@@ -13,14 +13,17 @@
 
 Detect drift between the hub's declared configuration model and the live estate
 **without** changing anything, so a maintenance window is only booked when drift
-is actually found. Today it verifies the shared N2048 switch VLAN/port model;
-more subsystems are added here as their roles land.
+is actually found. It verifies the shared N2048 switch VLAN/port model (ADR-0004)
+and the RB5009 router routing/NAT/firewall model (ADR-0012); more subsystems are
+added here as their roles land.
 
 ## 2. Read-only contract (enforced)
 
-- The playbook pins `switch_baseline_apply=false` and asserts it in `pre_tasks`
-  (extra-vars outrank play vars, so the assert is the real guard).
-- The only device interaction is a read-only `show running-config`.
+- The playbook pins `switch_baseline_apply=false` and `router_baseline_apply=false`
+  and asserts each in its play's `pre_tasks` (extra-vars outrank play vars, so the
+  assert is the real guard).
+- The only device interaction is a read-only config dump (`show running-config` on
+  the switch, `/export verbose` on the router).
 - No handler can fire (reload is gated off), and no config is pushed.
 - Running it is safe at any time; it needs no window and no rollback.
 

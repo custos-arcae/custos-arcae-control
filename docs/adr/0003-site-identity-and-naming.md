@@ -118,9 +118,23 @@ inventories/production/
     └── host_vars/
 ```
 
-Lithuania's documented path is `inventories/production/lt/lt-vilnius-01/`.
-The country level keeps each tenant's sites grouped for CODEOWNERS scoping and
-scales to EU-27 without reorganisation.
+> **Amendment (2026-12-23, owner):** the sole registered site `lt-vilnius-01` is
+> maintained at the **flat** path `inventories/production/lt-vilnius-01/` until it
+> is commissioned. The `<country-code>/<site-id>` nesting described below is the
+> target convention **realised at commissioning**, consistent with this section's
+> own rule that country/site directories are created only under a filed change
+> plan (AGENTS §2 — no speculative stubs). Hub operational references were
+> reconciled to the flat path in the same decision. **Consequence (accepted):**
+> the per-country CODEOWNERS scoping benefit is deferred for the interim
+> single-site estate; production ownership rests on the flat site rule
+> `/inventories/production/lt-vilnius-01/` alongside the catch-all.
+
+The canonical (future multi-site) pattern is
+`inventories/production/<country-code>/<site-id>/` (e.g.
+`inventories/production/lt/lt-vilnius-01/`); the country level groups each
+project's sites for CODEOWNERS scoping and scales to EU-27 without
+reorganisation. **In the interim the authoritative Lithuania path is the flat
+`inventories/production/lt-vilnius-01/`.**
 
 Rules:
 

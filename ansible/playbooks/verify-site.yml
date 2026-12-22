@@ -15,7 +15,7 @@
 # Runbook: docs/runbooks/verify-site.md (AGENTS §2: one playbook -> one runbook).
 #
 # Usage:
-#   ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+#   ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
 #     playbooks/verify-site.yml --limit <switch-host>
 #   # To make drift fail the run (e.g. in a scheduled check) instead of only
 #   # reporting it:

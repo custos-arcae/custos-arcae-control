@@ -51,6 +51,15 @@ if no plan is required) and name the affected environments.
 ### Environments affected
 - `lab` only. No production change in this release.
 
+### Changed
+- **Production inventory path standardised to the flat layout**
+  `inventories/production/lt-vilnius-01/` (matches the actual tracked tree). ADR-0003
+  §5 amended (2026-12-23, owner) to make flat authoritative until lt-vilnius-01 is
+  commissioned; the `<country-code>/<site-id>` nesting is deferred to commissioning.
+  Reconciled ~18 references across playbooks, change-plans, runbooks, SCOPE.md,
+  CODEOWNERS site rule, tests and templates. No owner/permission change; CODEOWNERS
+  entry only had its path corrected (owners unchanged).
+
 ## [0.1.0] - 2026-11-24
 
 Initial Python helper package skeleton (`src/custos_arcae_control/`, `tests/`,

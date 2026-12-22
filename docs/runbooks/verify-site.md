@@ -32,7 +32,7 @@ added here as their roles land.
 ```bash
 # Runs on: the control node. Read-only; no window needed.
 cd ansible
-ansible-playbook -i ../inventories/production/lt/lt-vilnius-01/hosts.yml \
+ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
   playbooks/verify-site.yml --limit <switch-host>
 ```
 

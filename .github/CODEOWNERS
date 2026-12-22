@@ -63,7 +63,7 @@
 # confirm these team slugs exist and have write access before enabling
 # protection; until then production stays disabled.
 /inventories/production/                  @custos-arcae/platform-leads @custos-arcae/security-reviewers @custos-arcae/site-lt-vilnius
-/inventories/production/lt/lt-vilnius-01/  @custos-arcae/platform-leads @custos-arcae/security-reviewers @custos-arcae/site-lt-vilnius
+/inventories/production/lt-vilnius-01/  @custos-arcae/platform-leads @custos-arcae/security-reviewers @custos-arcae/site-lt-vilnius
 
 # --- Docs --------------------------------------------------------------------
 /docs/adr/                              @custos-arcae/platform-leads @custos-arcae/security-reviewers

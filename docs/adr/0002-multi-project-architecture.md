@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-11-25 |
 | Deciders | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | `custos-arcae` organisation (all repositories), `journeyoflife-org`, `Via-Vitae`, `jolarca-dev` |
@@ -476,7 +476,9 @@ isolation benefit outweighs ~5 extra VMs.
 | GDPR Art. 44-49 (transfers) | EU-only data residency; self-hosted Bitrix24 recommended; Phase 4 eliminates US LLM dependency |
 | PCI-DSS SAQ-A (JolArca) | Payment boundary isolated; Stripe-hosted checkout; no card data touches Hermes or MCP servers |
 
-## Open questions (require owner decision before acceptance)
+## Open questions (implementation-time; non-blocking to acceptance)
+
+> **Acceptance note (2026-12-22, owner):** the architectural ruling is **accepted**; the questions below are reclassified as **implementation-time decisions that do not block acceptance**. They remain to be settled in the relevant change plans / follow-up ADRs. Several are already materially informed by verified estate facts (e.g. `prox01` = Dell R640, asset_id `JBJ1BW2`); the "~16-18 VM" figure is a planning placeholder for the agent-isolation argument only, **not** capacity sizing.
 
 | # | Question | Blocks phase |
 | --- | --- | --- |

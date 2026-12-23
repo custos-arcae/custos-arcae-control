@@ -1,0 +1,238 @@
+# Change plan: remove the static gateway-ARP pins from all pve-prod-hv02 guests and rebuild template 9004
+
+> **Follow-up to `20261223-n2048-vlan40-broadcast-drop.md`.** That plan established and
+> confirmed the root cause — stale per-VID broadcast-to-CPU membership in the RB5009's
+> Marvell-88E6393X switch chip — and repaired it by re-adding the `bridge1` VLAN row for
+> VID 40 (row 37, gate met). This plan removes the workarounds that were masking the fault.
+>
+> **Do not execute any step in this plan until §5 prerequisite P1 and P2 are both evidenced.**
+> Removing a pin from a guest whose VLAN has not been re-programmed leaves that guest with
+> no gateway at all.
+
+## 0. Identification
+
+| Field | Value |
+| --- | --- |
+| Change plan ID | `20261224-hv02-arp-pin-removal` |
+| Title | Remove static gateway-ARP neighbour pins from hv02 guests and rebuild template 9004 |
+| Change class | proxmox-ve |
+| Environment | production/lt-vilnius-01 |
+| Runbook | none — no new playbook is introduced by this plan. Execution is per-guest remediation recorded in the owning tenant's system of record; the reusable procedure is proposed as a follow-up in §12 |
+| ADR | not required — this reverses an undocumented workaround, it does not change an architecture decision |
+| Depends on | `docs/change-plans/20261223-n2048-vlan40-broadcast-drop.md` §6 rows 34-37 |
+| PR | link (fill on open) |
+| Filed | 2026-12-24 |
+| Status | Draft |
+
+## 1. Roles
+
+| Role | Team / handle |
+| --- | --- |
+| Executor | `@custos-arcae/virtualisation-owners` (coordinating); per-tenant execution by the owning project's role |
+| Approver | `@custos-arcae/security-reviewers` + `@custos-arcae/platform-leads` |
+| Rollback owner | `@custos-arcae/virtualisation-owners` |
+| On-call during window | `@custos-arcae/virtualisation-owners` |
+
+## 2. Objective
+
+Fifteen guests on `pve-prod-hv02` (VMIDs 301-314 and 316) each carry a `nud permanent`
+static neighbour entry for their gateway, installed by two undocumented systemd units.
+They were created to work around a router defect that is now fixed. Leaving them in place
+means the estate depends on configuration that exists in no repository, no netplan file
+and no inventory, and that will silently break on any rebuild, re-clone or router
+replacement. This plan removes them, verifies dynamic ARP works per guest, and eliminates
+the template-level source so future clones never inherit it.
+
+## 3. Scope
+
+### 3.1 Target guests and the artefact each carries
+
+| VMIDs | Tenant | Owner repo (target / interim) | Workaround unit | Also present |
+| --- | --- | --- | --- | --- |
+| 301-303 | Journey of Life (`jol`) | `custos-arcae-control-journey-of-life` / `jol-infrastructure` | `gw-arp.service` | — |
+| 304-306 | ViaVitae (`vv`) | `custos-arcae-control-viavitae` / `viavitae-infrastructure` | `gw-arp.service` | — |
+| 307-311 | Custos central (`ca`) | hub `ca-*` carve-out (SCOPE.md §Named exception) | `gw-arp.service` | — |
+| 312-314 | JolArca (`ja`) | `custos-arcae-control-jolarca-marketplace` / `jolarca-infrastructure` | `gw-arp.service` (pins `10.41.41.1`) | — |
+| 316 | Custos, lab | hub | `jol-gw-fix.service` | `/usr/local/sbin/jol-gw-fix.sh` (also sets DNS) |
+| 9004 | template (JoL lineage) | `jol-infrastructure` | `jol-gw-fix.service` baked in the disk | `ciuser: jol-admin`, shared `sshkeys`, `net0 ... tag=40` |
+
+### 3.2 Explicitly out of scope
+
+- **The router and the switch.** Both are handled in `20261223-n2048-vlan40-broadcast-drop`.
+  No network-device change is authorised here.
+- **Guest provisioning rewrites.** This plan removes a workaround; it does not re-baseline
+  the guests.
+- **Renaming any guest.** Names stay as-is; the `ca-lab` guest 316 disposition is a separate
+  decision (§12).
+- **The `jol-gw-fix.sh` DNS half** — `resolvectl dns` pointing the guest at the gateway.
+  It is removed with the unit, but the *replacement* DNS configuration belongs to the
+  spoke's provisioning definition, not to this plan (§12).
+
+## 4. Maintenance window
+
+| Field | Value |
+| --- | --- |
+| Start / End | `TODO(virtualisation-owners)` — off-peak, booked |
+| Expected duration | 60-90 min (one guest at a time, verified before the next) |
+| Service impact | degraded risk per guest, brief. A guest that cannot resolve its gateway dynamically loses routing until the rollback is applied |
+| Affected services | the agent trios for all four tenants (mcp / rag / hermes) and the lab guest 316 |
+| Communication sent to | `@custos-arcae/platform-leads`, on-call |
+
+## 5. Prerequisites (each is a stop condition)
+
+- [ ] **P1 — VID 40 re-program verified.** Evidence: a gateway-ARP burst from guest 316 with
+  the pin removed produces `Reply 10.40.40.1 is-at d0:ea:11:4b:67:a0` at the router and
+  `REACHABLE` in the guest. *(Already met — row 37 of the dependency plan.)*
+- [ ] **P2 — VID 41 re-program verified.** Guests 312-314 pin `10.41.41.1`, and the
+  dependency plan's row 36 shows `vlan-ids=41` was appended out of sequence and has **not**
+  been re-programmed. Re-add it and repeat the burst test against `10.41.41.1` from a VLAN 41
+  guest. **Until this is evidenced, VMIDs 312-314 must not be touched.**
+- [ ] **P3 — per-guest pre-state captured.** For each VMID: `ip neigh show dev eth0`,
+  `systemctl is-enabled <unit>`, and a pinned-interface ping. Saved to the restricted store.
+- [ ] **P4 — out-of-band console path available** for any guest that loses its gateway
+  (Proxmox console via `qm terminal <vmid>`; no guest has a BMC, and hv02 has none either).
+- [ ] **P5 — rollback units still present.** Step 6 only *disables* units; deletion happens
+  in a separate later step, so `systemctl enable --now` restores a guest immediately.
+- [ ] **P6 — the guest agent is responsive** on every target (`qm agent <vmid> ping`), so
+  state can be read and verified without SSH credentials per guest.
+- [ ] **P7 — host backup position understood.** `hv02` runs vzdump jobs for **301-303 and
+  312-314 only**; guests 304-311 and 316 are **not** backed up. Record that a failed change
+  on those cannot be restored from backup, only rolled forward.
+- [ ] Change plan approved by all CODEOWNERS-required reviewers.
+
+## 6. Pre-flight checks
+
+```bash
+# Runs on: the workstation (jol@ubuntu) -> target pve-prod-hv02. Read-only.
+ssh hv02 'for v in 301 302 303 304 305 306 307 308 309 310 311 312 313 314 316; do
+  printf "%s " "$v"
+  qm guest exec $v -- ip neigh show dev eth0 2>/dev/null | grep -oE "10\.(40|41)\.41?0?\.1 .*" | head -1
+done'
+ssh hv02 'qm config 9004 | grep -E "ciuser|sshkeys|net0"'
+```
+
+| Check | Expected | Actual (paste) |
+| --- | --- | --- |
+| All 15 guests show a `PERMANENT` gateway entry | 15 lines, each `PERMANENT` | |
+| VLAN 41 re-program evidenced (P2) | reply observed from `10.41.41.1` | |
+| Template 9004 still carries the baked artefacts | `ciuser`, `sshkeys`, `tag=40` present | |
+
+## 7. Apply steps (ordered, one guest at a time)
+
+| # | Step | Command | Gate | Reversible? |
+| --- | --- | --- | --- | --- |
+| 1 | Disable the unit on **one** guest (do not delete yet) | `qm guest exec <vmid> -- systemctl disable --now <unit>` | P1/P2 met for that guest's VLAN | `systemctl enable --now <unit>` |
+| 2 | Force a fresh dynamic resolution | `qm guest exec <vmid> -- ip neigh del <gw> dev eth0` then `qm guest exec <vmid> -- ping -c 3 -W 2 -I eth0 <gw>` | — | re-enable unit |
+| 3 | **Verify** the entry is dynamic, not static | `qm guest exec <vmid> -- ip neigh show dev eth0` must read **`REACHABLE`**, never `PERMANENT`, and ping must be 0 % loss | **stop and roll back this guest if not** | — |
+| 4 | Only after step 3 passes, proceed to the next guest | repeat 1-3 | one guest verified before the next | — |
+| 5 | After all 15 pass, delete the unit files | `qm guest exec <vmid> -- rm /etc/systemd/system/<unit>.service`; for 316 also `/usr/local/sbin/jol-gw-fix.sh` | every guest verified in step 3 | restore from the pre-change capture (P3) |
+| 6 | Rebuild the template lineage **without** the four inherited properties | create a clean template (no `jol-gw-fix`, no `ciuser`, no baked `sshkeys`, no `net0 tag=`) and retire 9004 | step 5 complete | 9004 retained until the new template is verified |
+| 7 | Record each guest's post-state | `ip neigh show` + ping per guest | — | — |
+
+**Note on step 5:** deletion is deliberately a separate, later action from disabling. The
+units remain on disk through steps 1-4 so that rollback is one command.
+
+## 8. Verification
+
+| Check | Command / observation | Success criterion |
+| --- | --- | --- |
+| Dynamic ARP on every guest | per-VMID `ip neigh show dev eth0` | `REACHABLE`, **no `PERMANENT` entry** |
+| Gateway reachable | per-VMID `ping -c 3 -W 2 -I eth0 <gw>` | 0 % loss |
+| No unit remains | `qm guest exec <vmid> -- ls /etc/systemd/system/` | neither `gw-arp.service` nor `jol-gw-fix.service` present |
+| Guest 316 script gone | `ls /usr/local/sbin/jol-gw-fix.sh` | absent |
+| Template clean | `qm config <new-template>` | no `ciuser`/`sshkeys` inherited, no `net0 tag=` |
+| No clone regression | clone from the new template, check `ip neigh` | dynamic resolution with no unit present |
+| Agent trio services healthy after change | per-guest service check by the owning tenant | unchanged |
+
+Evidence → restricted store (ADR-0010), not Git.
+
+## 9. Stop conditions
+
+- A guest does not reach `REACHABLE` within three resolution attempts → `systemctl enable --now
+  <unit>` on that guest immediately, leave it pinned, and stop the run.
+- More than one guest failing in a window → abort; the router fix may be partial or
+  regressed. Re-verify P1/P2 before resuming.
+- Any VMID in 312-314 reached before P2 is evidenced → abort; that VLAN has not been
+  re-programmed and those guests will lose their gateway.
+- A production guest unreachable with the unit deleted → restore the unit file from the P3
+  capture before any further work.
+- Window overrun > 50 % → stop at the next guest boundary; partial completion is safe
+  because each guest is independently verified.
+
+## 10. Recovery
+
+### 10.1 Rollback path
+
+Per guest, while the unit file still exists: `qm guest exec <vmid> -- systemctl enable --now
+<unit>`. That reinstalls the static entry and restores connectivity immediately. After step 5
+the unit is gone, so rollback is `printf '[Unit]\n...' > /etc/systemd/system/<unit>.service`
+from the P3 capture, then `systemctl daemon-reload && systemctl enable --now <unit>`.
+Template 9004 is retained until the replacement is verified, so a bad template is reverted by
+cloning from 9004 again.
+
+### 10.2 Worst case
+
+A guest left without a pin and without working dynamic ARP has no gateway. Recovery is
+`qm terminal <vmid>` and manual re-application above; there is no BMC on hv02 and no backup
+for VMIDs 304-311 or 316 (P7), so a destroyed filesystem would be a rebuild, not a restore.
+
+- Decision point: guest not restored within the window → escalate to `platform-leads`.
+- Time budget: 30 min per guest before rollback is mandatory.
+- Escalation: forward repair on the affected guest; the router fix itself is not reverted.
+
+### 10.3 Evidence store
+
+| Artefact | Location | Access |
+| --- | --- | --- |
+| Per-guest pre-state (P3) | restricted store | virtualisation-owners |
+| Per-guest post-state (step 7) | restricted store | virtualisation-owners, security-reviewers |
+| Router capture proving P1/P2 | restricted store | network-owners |
+
+## 11. Rollback deadline
+
+| Field | Value |
+| --- | --- |
+| Rollback owner | `@custos-arcae/virtualisation-owners` |
+| Decision deadline | end of maintenance window |
+| After deadline | forward repair only; do not leave a guest both unpinned and unreachable |
+
+## 12. Post-execution
+
+- [ ] §8 evidence attached to the restricted store.
+- [ ] **Each tenant's own system of record updated** — this plan authorises and coordinates,
+      but per ADR-0005 §2 a tenant's guest record is never held in another tenant's repo, and
+      the hub's SCOPE.md carve-out covers only the five named `ca-*` service VMs. The guest
+      state change belongs in the owning spoke (interim: `jol-`, `viavitae-`,
+      `jolarca-infrastructure`).
+- [ ] **Follow-up:** express the *absence* of the pin declaratively in the spoke's
+      `community.proxmox` guest definition, so a future rebuild cannot reintroduce it.
+- [ ] **Follow-up:** replace `jol-gw-fix.sh`'s DNS behaviour with a declared cloud-init
+      `nameserver` in the spoke definition — removing the unit silently drops the only thing
+      that set DNS on guest 316.
+- [ ] **Follow-up:** register templates 9000/9003/9004 and the replacement template in an
+      inventory — none of them appears in any tracked file today.
+- [ ] **Follow-up:** decide guest 316's disposition (destroy by date, or promote via the
+      lawful-home decision in the dependency plan).
+- [ ] Plan status → Executed; CHANGELOG bullet added.
+
+## 13. Approvals
+
+| Role | Team / handle | Decision | Date |
+| --- | --- | --- | --- |
+| Executor | `@custos-arcae/virtualisation-owners` | | |
+| Approver | `@custos-arcae/security-reviewers` | | |
+| Approver | `@custos-arcae/platform-leads` | | |
+
+---
+
+### Compliance mapping *(auto-filled by the template author, do not edit per-plan)*
+
+| Control | Section |
+| --- | --- |
+| SOC 2 CC8.1 (change management) | §0, §1, §4, §7, §10, §13 |
+| SOC 2 CC7.2 (monitoring) | §8, §9, §12 |
+| ISO 27001 A.8.32 (change management) | §0, §7, §10, §13 |
+| ISO 27001 A.5.24 (incident management) | §9, §10.2, §11 |
+| ISO 27001 A.8.16 (monitoring activities) | §8, §12 |
+| GDPR Art. 5(1)(c) (data minimisation) | §1 (roles, not persons), §10.3 (restricted evidence store) |
+| GDPR Art. 32 (security of processing) | §5, §6, §10 |

@@ -67,6 +67,7 @@ if no plan is required) and name the affected environments.
   `nud permanent` gateway neighbour entry in order to route at all. Diagnosis
   and switch repair only — removing the pins from guests is a separate, gated
   follow-up (proxmox-ve class). No device change and no inventory change here.
+- Draft change plan `docs/change-plans/20261224-hv02-arp-pin-removal.md` (class proxmox-ve): remove the `nud permanent` gateway neighbour pins from all fifteen `pve-prod-hv02` guests (VMIDs 301-314, 316), delete `gw-arp.service` / `jol-gw-fix.service` and `/usr/local/sbin/jol-gw-fix.sh`, and rebuild template 9004 without its four inherited properties (JoL `ciuser`, one shared workstation key, baked `net0 tag=40`, the pinning unit). Ordered disable-then-verify-then-delete per guest, with an explicit stop condition if any guest fails to resolve dynamically. Hard prerequisite: the router re-program must be evidenced for **both** VID 40 and VID 41 first, because removing a pin from a guest on an un-reprogrammed VLAN leaves it with no gateway — **both are re-programmed and verified as of 2026-12-24, so this prerequisite is met and pin removal is unblocked.** Dependency: `20261223-n2048-vlan40-broadcast-drop` row 37.
 
 ### Environments affected
 - `lab` only. No production change in this release.

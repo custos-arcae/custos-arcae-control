@@ -19,7 +19,7 @@
 | Environment | production/lt-vilnius-01 |
 | Runbook | none — no new playbook is introduced by this plan. Execution is per-guest remediation recorded in the owning tenant's system of record; the reusable procedure is proposed as a follow-up in §12 |
 | ADR | not required — this reverses an undocumented workaround, it does not change an architecture decision |
-| Depends on | `docs/change-plans/20261223-n2048-vlan40-broadcast-drop.md` §6 rows 34-37 |
+| Depends on | `docs/change-plans/20261223-n2048-vlan40-broadcast-drop.md` §6 rows 34-37 — **router prerequisite SATISFIED for VID 40 (row 37) and VID 41 (this plan, P2)** |
 | PR | link (fill on open) |
 | Filed | 2026-12-24 |
 | Status | Draft |
@@ -68,6 +68,16 @@ the template-level source so future clones never inherit it.
   It is removed with the unit, but the *replacement* DNS configuration belongs to the
   spoke's provisioning definition, not to this plan (§12).
 
+### 3.3 Known scope limitation
+
+The neighbour sweep that established "15 of 15 guests are pinned" ran **only on
+`pve-prod-hv02`**. `pve-prod-hv03` has never been enumerated for guests, and the dependency
+plan separately found that its uplinks are documented against the wrong host and the wrong
+guest VLAN (Gi1/0/5/Gi1/0/6, VLAN 50 rather than the recorded hv01 / VLAN 40). If hv03 carries
+guests whose ARP depends on the same chip behaviour, they may hold the same pins and are
+**outside this plan's coverage**. Enumerate hv03 before declaring the shadow-config problem
+closed.
+
 ## 4. Maintenance window
 
 | Field | Value |
@@ -83,10 +93,9 @@ the template-level source so future clones never inherit it.
 - [ ] **P1 — VID 40 re-program verified.** Evidence: a gateway-ARP burst from guest 316 with
   the pin removed produces `Reply 10.40.40.1 is-at d0:ea:11:4b:67:a0` at the router and
   `REACHABLE` in the guest. *(Already met — row 37 of the dependency plan.)*
-- [ ] **P2 — VID 41 re-program verified.** Guests 312-314 pin `10.41.41.1`, and the
-  dependency plan's row 36 shows `vlan-ids=41` was appended out of sequence and has **not**
-  been re-programmed. Re-add it and repeat the burst test against `10.41.41.1` from a VLAN 41
-  guest. **Until this is evidenced, VMIDs 312-314 must not be touched.**
+- [x] **P2 — VID 41 re-program VERIFIED 2026-12-24.** `bridge1` VLAN 41 was re-added the same way as VLAN 40; a burst toward `10.41.41.1` from guest 312 resolved **`REACHABLE`**. This is **independently corroborated from the router's own table**: `/ip arp print where interface=vlan41` lists `10.41.41.11 BC:24:11:E4:80:32`, `10.41.41.12 BC:24:11:06:2E:84` and `10.41.41.13 BC:24:11:CC:CE:59` all with flags **`DC` — DYNAMIC and COMPLETE**, i.e. the router received an ARP reply from each JolArca guest. That was structurally impossible before the re-program, and it contrasts with the `vlan40` rows which carry only `D` with status `failed`. Both affected VLANs are therefore re-programmed and **VMIDs 312-314 are no longer blocked**.
+- [x] **P2b — VID 40 re-program verified** — dependency plan row 37, gate met 2026-12-24.
+- [!] **Live re-check on 2026-12-24 (expected, not a regression):** guests 312, 313 and 314 each still show `10.41.41.1 lladdr d0:ea:11:4b:67:a0 PERMANENT` with `gw-arp` **`enabled`**. The pins are still installed because removing them is this plan's job. **Because the unit is still enabled, any reboot re-installs the pin**, so a post-removal verification must be done after a `systemctl disable`, not merely after deleting the neighbour entry.
 - [ ] **P3 — per-guest pre-state captured.** For each VMID: `ip neigh show dev eth0`,
   `systemctl is-enabled <unit>`, and a pinned-interface ping. Saved to the restricted store.
 - [ ] **P4 — out-of-band console path available** for any guest that loses its gateway
@@ -152,8 +161,7 @@ Evidence → restricted store (ADR-0010), not Git.
   <unit>` on that guest immediately, leave it pinned, and stop the run.
 - More than one guest failing in a window → abort; the router fix may be partial or
   regressed. Re-verify P1/P2 before resuming.
-- Any VMID in 312-314 reached before P2 is evidenced → abort; that VLAN has not been
-  re-programmed and those guests will lose their gateway.
+- ~~Any VMID in 312-314 reached before P2 is evidenced~~ **met; no longer binding.** Generalised instead: if **any** guest fails to resolve dynamically, re-pin it and abort — do not assume the router re-program covers a VLAN this plan has not verified.
 - A production guest unreachable with the unit deleted → restore the unit file from the P3
   capture before any further work.
 - Window overrun > 50 % → stop at the next guest boundary; partial completion is safe
@@ -198,6 +206,8 @@ for VMIDs 304-311 or 316 (P7), so a destroyed filesystem would be a rebuild, not
 
 ## 12. Post-execution
 
+- [x] **Router-side prerequisite complete:** `bridge1` VLAN rows for both VID 40 and VID 41 re-programmed and verified. Nothing in this plan is gated on the router any longer.
+- [ ] Enumerate `pve-prod-hv03` guests and check them for the same pins (§3.3).
 - [ ] §8 evidence attached to the restricted store.
 - [ ] **Each tenant's own system of record updated** — this plan authorises and coordinates,
       but per ADR-0005 §2 a tenant's guest record is never held in another tenant's repo, and

@@ -62,8 +62,8 @@ Ports in scope, **identified by learned MAC, never by documentation** (see §5):
 
 | Port | Attached device, proven by MAC | Function |
 | --- | --- | --- |
-| `Gi1/0/8` *(to be confirmed on the console)* | `24:4b:fe:55:b1:c5` — Realtek `r8169`, live name `nic1` | hv02 guest trunk, tagged VLAN 30/40/41 |
-| `Gi1/0/48` | `d0:ea:11:4b:67:a0` — RB5009 `ether2` | router trunk, uplink, STP root |
+| `Gi1/0/8` — **confirmed on the console 2026-12-24** by its own description `"TRUNK-PVE-PROD-HV02-GUESTS"` | `24:4b:fe:55:b1:c5` — Realtek `r8169`, live host name `nic1` | hv02 guest trunk, tagged VLAN 30/40/41 |
+| `Gi1/0/48` — confirmed by description `"MikroTik-RB5009-TRUNK-ALL-VLANs"` | `d0:ea:11:4b:67:a0` — RB5009 `ether2` | router trunk, uplink, STP root |
 
 ### 3.2 Explicitly out of scope
 
@@ -98,12 +98,14 @@ Ports in scope, **identified by learned MAC, never by documentation** (see §5):
   port changes (Gi1/0/8, Gi1/0/9) had to be applied over the **serial console**,
   and an in-band `show running-config` from the control node returned success
   with **empty output**. Plan for console.
-- [ ] **Port identified by MAC learning, not by documentation.** The network
-  source of truth records hv02's Intel `24:4b:fe:55:b1:c4` as `nic1` and its
-  Realtek `24:4b:fe:55:b1:c5` as `nic0`; the live host is the **reverse**
-  (`nic0` = Intel = `vmbr0` management, `nic1` = Realtek = `vmbr1` trunk).
-  Confirm on the device which physical port learned the Realtek MAC before
-  touching any interface.
+- [ ] **Port identified by MAC learning or by the device's own interface
+  description, not by the documentation.** The network source of truth recorded
+  hv02's Intel `24:4b:fe:55:b1:c4` as `nic1` and its Realtek `24:4b:fe:55:b1:c5`
+  as `nic0`; the live host is the **reverse** (`nic0` = Intel = `vmbr0`
+  management, `nic1` = Realtek = `vmbr1` trunk). The 2026-12-24 console read
+  resolves the ambiguity directly: `Gi1/0/8` is the port described
+  `TRUNK-PVE-PROD-HV02-GUESTS`, so the guest trunk is `Gi1/0/8` and the
+  MAC→port binding in the table was correct — only the `nicN` labels were wrong.
 - [ ] **Saved running-config exported to restricted storage** and a
   **timer-guarded whole-config revert staged** — this platform has no reliable
   per-port rollback (recorded decision).
@@ -115,7 +117,7 @@ Ports in scope, **identified by learned MAC, never by documentation** (see §5):
   (ADR-0003 invariant).
 - [ ] Change plan approved by all CODEOWNERS-required reviewers.
 
-## 6. Pre-flight checks — evidence already gathered 2026-12-23
+## 6. Pre-flight checks — host/router evidence 2026-12-23, switch console 2026-12-24
 
 All reads were non-mutating except two transient neighbour-entry operations on
 the disposable lab guest 316, each immediately reverted and re-verified.
@@ -133,17 +135,35 @@ the disposable lab guest 316, each immediately reverted and re-verified.
 | 9 | Router port policy | RB5009: `/interface bridge port print detail` | `admit-only-vlan-tagged`, `broadcast-flood=yes` ✅ |
 | 10 | Router L2 filter | RB5009: `/interface bridge filter print` | empty ✅ |
 | 11 | Pin blast radius | `hv02`: per-guest `ip neigh show dev eth0` | **15/15 guests** (301-314, 316) carry `PERMANENT`; 301-314 use `gw-arp.service`, 316 uses `jol-gw-fix.service` 🔴 |
+| 12 | Guest trunk VLAN membership (console) | `show running-config interface gigabitethernet 1/0/8` | `description "TRUNK-PVE-PROD-HV02-GUESTS"`, `switchport mode trunk`, **`switchport trunk allowed vlan 30,40-41`** — VLAN 40 **and** 41 are present. **No** `switchport general allowed vlan` line. **No** storm-control / `switchport block` line 🔴 |
+| 13 | Router trunk VLAN membership (console) | `show running-config interface gigabitethernet 1/0/48` | `description "MikroTik-RB5009-TRUNK-ALL-VLANs"`, `switchport mode trunk`, **`switchport general allowed vlan add 10,20,30,40-41,50,60,70,85,90 tagged`**, `switchport trunk allowed vlan 10,20,30,40-41,50,60,70,85,90` |
+| 14 | Per-VLAN port registration | `show vlan id 40` / `show vlan id 41` | **NOT YET OBTAINED** — the console session chained them with `;`, which this CLI rejects (`% Invalid input detected at '^' marker`). Re-run **one command per line**. This is the decisive read (see §7 step 3) |
+| 15 | MAC-table lookup | `show mac-address-table \| include 24:11` | **NOT YET OBTAINED** — rejected as invalid input on this NOS revision. Use the router instead: `/interface bridge host print where vid=40` |
 
 **Conclusion:** the loss is confined to the N2048 between the hv02 guest trunk
 and `Gi1/0/48`, and it affects **broadcast** while passing **known-unicast**.
+
+**Refuted by evidence 12-13:** the original leading candidate — VLAN 40/41
+missing from the guest trunk's `allowed vlan` — is **false**. Both VLANs are
+configured on `Gi1/0/8`. Storm-control / `switchport block` also appear absent
+from the interface configuration.
+
+**New surviving candidate:** the two trunks are configured **asymmetrically**.
+`Gi1/0/48` carries a `switchport general allowed vlan add … tagged` registration
+line; `Gi1/0/8` has **none**. Whether that 802.1Q general-membership difference
+is what suppresses broadcast flooding from the guest trunk is **not established**
+— `show vlan id 40` is the read that settles it, by listing which ports the
+switch actually considers tagged members of VLAN 40.
 
 ## 7. Apply steps (gated; ordered)
 
 | # | Step | Command | Gate | Reversible? |
 | --- | --- | --- | --- | --- |
-| 1 | Read the live model, console | `show running-config interface gigabitethernet 1/0/8`; `show running-config interface gigabitethernet 1/0/48`; `show vlan id 40`; `show vlan id 41`; `show storm-control`; `show mac-address-table | include 24:11` | console proven + revert staged | read-only |
+| 1 | Complete the console reads — **one command per line; this CLI rejects `;` chaining**, and `show mac-address-table` is not a valid verb on this revision | `show vlan id 40` · `show vlan id 41` · `show storm-control` · `show interfaces trunk` · `show running-config interface gigabitethernet 1/0/8` | console proven + revert staged | read-only |
+| 1b | Cross-check the switch's own view of the guest MACs via the router (the CLI route failed) | RB5009: `/interface bridge host print where vid=40` | router reachable | read-only |
 | 2 | Record the defect actually found (do not assume) | paste step-1 output to the restricted evidence store | §5 complete | read-only |
-| 3 | Apply the minimal correction for that defect — candidates, **not pre-judged**: VLAN 40/41 absent from the guest trunk's `allowed vlan`; per-port broadcast/storm suppression active; asymmetric membership versus `Gi1/0/48` | `configure` + the single corrective statement; then `copy running-config startup-config` | step 2 reviewed by approver **before** the write | whole-config revert |
+| 3 | **Conditional on step 1.** If `show vlan id 40` does **not** list `Gi1/0/8` as a tagged member despite `switchport trunk allowed vlan 30,40-41`, register the port in the VLAN the way the router trunk is registered: | `configure` → `interface gigabitethernet 1/0/8` → `switchport general allowed vlan add 30,40-41 tagged` → `end` → `copy running-config startup-config` | step 1 output reviewed by approver **before** the write; if `Gi1/0/8` **is** listed as tagged, **do not apply this** — the candidate is wrong and the plan must be re-derived | `no switchport general allowed vlan …`, or whole-config revert |
+| 3b | If `Gi1/0/8` is already a tagged member, stop and re-diagnose | no command | — | n/a |
 | 4 | Re-run the §6 broadcast test | capture on `nic1` while guest 316 is unpinned | §8 pass criteria | re-pin guest 316 |
 
 No step in this plan writes to any guest, to the RB5009, or to `inventories/production/**`.
@@ -223,8 +243,12 @@ trunk plus the serial console remain available.
 - [ ] **Follow-up**: determine who created `gw-arp.service` on the production
   trios — it appears in no netplan, cloud-init or repository artefact, which is
   itself a shadow-config finding worth its own record.
-- [ ] **Follow-up**: correct `dell-n2048-port-table.md` (hv02 `nic0`/`nic1`
-  labels inverted; VLAN 41 missing from the trunk row; `Last verified` stale).
+- [ ] **Follow-up**: correct `dell-n2048-port-table.md` — hv02 `nic0`/`nic1`
+  labels inverted (corrected by MAC in `jol-infrastructure` PR #293); trunk row
+  recorded as `30,40` but the device reads **`30,40-41`** (confirmed on the
+  console 2026-12-24, so the doc fix is now fact, not inference); the port table
+  also omits the `switchport general allowed vlan` distinction that
+  `Gi1/0/48` carries; `Last verified` stale.
 - [ ] Note for capacity planning: the router documents `vlan41` as
   `;;; JolArca-AI-hv02`, which no repository records.
 

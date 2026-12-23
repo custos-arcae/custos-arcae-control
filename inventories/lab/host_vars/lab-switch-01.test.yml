@@ -27,6 +27,25 @@ switch_management:
 # concern (netcommon provider + env/Vault), handled in the apply plan, not stored
 # in inventory. The role reads the *_var names above at run time.
 
+# --- SSH client options ------------------------------------------------------
+# Suppress OpenSSH 10.x's post-quantum KEX warning ("connection is not using a
+# post-quantum key exchange algorithm") emitted by the Dell N2048's older SSH
+# stack. The warning is cosmetic but noisy, and because ansible uses the ssh
+# transport (group_vars/all.yml: ansible_transport: ssh) it would otherwise
+# appear on every run against the switch. WarnWeakCrypto=no silences only the
+# warning and does not change negotiated algorithms (verified supported on the
+# control node's OpenSSH 10.2p1).
+#
+# host_vars overrides a scoped string var wholesale and it cannot self-append in
+# Jinja, so the lab-wide args from group_vars/all.yml are restated here. Keep
+# the two lists in sync when either changes.
+ansible_ssh_common_args: >-
+  -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=yes
+  -o UserKnownHostsFile={{ playbook_dir }}/../../.ssh-known-hosts/lab
+  -o ConnectTimeout=10
+  -o WarnWeakCrypto=no
+
 # --- Desired VLAN model (mirrors ADR-0004 §Context) --------------------------
 switch_baseline_vlans:
   - id: 10

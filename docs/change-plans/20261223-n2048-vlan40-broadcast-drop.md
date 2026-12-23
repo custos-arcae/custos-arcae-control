@@ -142,7 +142,10 @@ the disposable lab guest 316, each immediately reverted and re-verified.
 | 16 | Router-side view of VLAN 40 port membership | RB5009: `/interface bridge host print where vid=40` | Four hv02 guest MACs (`BC:24:11:47:BE:8E`, `…6E:48:E6`, `…D3:88:45`, `…F3:CA:35`) are learned **dynamic on `ether2`** under VID 40; the router SVI MAC `D0:EA:11:4B:67:A0` is `DL` on `bridge1`. **Proves VLAN 40 frames from `Gi1/0/8` do reach the router** — so the trunk is not blind to this VLAN. Guest 316's MAC is absent, consistent with `ageing-time=5m` and no recent traffic rather than with a fault |
 | 17 | Per-port storm-control | `show storm-control gigabitethernet 1/0/8` | Bcast / Mcast / Ucast Mode all **Disable** (level 5) — suppression ruled out ✅ |
 | 18 | Runtime counters, guest trunk | `show interfaces gigabitethernet 1/0/8` | 2,654,358 rx error-free; 1,810,799 bcast rx; 86,676 bcast tx; **39,258,280 rx not forwarded**; **282,762 tx discarded**; 0 FCS/alignment/jabber/fragment/overrun/tx errors; err-disable `none` 🔴 |
-| 19 | Runtime counters, router trunk | `show interfaces gigabitethernet 1/0/48` | **TRUNCATED** at `Total frames received without errors … 128006009` — transmit and discard counters not obtained; re-run required 🔴 |
+| 19 | Runtime counters, router trunk | `show interfaces gigabitethernet 1/0/48` | rx error-free 128,013,957 (= 122,568,265 ucast + 4,437,868 mcast + 1,007,824 bcast, **exact**); tx 122,379,975 (= 111,483,801 + 547,848 + **10,348,326 bcast**, **exact**); rx not forwarded **1,848,015** = 1.44 % of rx; tx discarded **18**; all error counters 0; err-disable `none`; Up 1000 Full; 52 d since cleared ✅ |
+| 20 | Counter semantics cross-check | compare rows 18 and 19 | 🔴 **The same named counter behaves irreconcilably on two ports of one switch.** `Gi1/0/48` reports `received frames not forwarded` as 1.44 % of its error-free receives, while `Gi1/0/8` reports 39,258,280 against 2,654,358 — **14.8× its own error-free receive total**, which is arithmetically impossible for a subset counter. Both ports' rx and tx breakdowns sum exactly, so the discrepancy is confined to the not-forwarded counter. Therefore it **cannot** be read as a drop count on `Gi1/0/8`, and the earlier suspicion it raised is **withdrawn as evidence** |
+| 21 | Broadcast volume sanity | rows 18-19 | `Gi1/0/48` transmits 10,348,326 broadcast frames over 52 d to the router and receives 1,007,824 from it, so the router trunk is carrying broadcast in both directions at scale. `Gi1/0/8` received 1,810,799 broadcast from hv02 and transmitted 86,676 to it. **No broadcast outage is visible in the aggregates** — which is why the delta test (row 22) is the only remaining discriminator |
+| 22 | **Delta test — NOT YET EXECUTED** | read `show interfaces gigabitethernet 1/0/48` immediately after a known-count broadcast burst from guest 316 and compare `Broadcast frames transmitted` against the 10,348,326 baseline | 🔴 **open** — the trigger was run once without a follow-up read, so no delta exists and the test is **inconclusive, not negative** |
 
 **Conclusion:** the loss is confined to the N2048 between the hv02 guest trunk
 and `Gi1/0/48`, and it affects **broadcast** while passing **known-unicast**.
@@ -183,24 +186,22 @@ and must not be "fixed" by editing config.
    (`802.3x Flow Control Mode: Enable`) did not establish per-port state, so the
    previous wording "no storm-control profile is configured anywhere" was too
    strong; the per-port read closes that gap properly.
-3. **First runtime counter evidence implicating the switch.**
-   `show interfaces gigabitethernet 1/0/8` (52 d 14 h since counters last
-   cleared): frames received without errors 2,654,358; broadcast received
-   1,810,799; broadcast transmitted 86,676; **total received frames not
-   forwarded 39,258,280**; **transmit frames discarded 282,762**; zero FCS,
-   alignment, jabber, fragment, overrun and transmit errors; err-disable cause
-   `none`; link Up 1000 Full. The not-forwarded and discarded counters exceed
-   the error-free received total by an order of magnitude — the first
-   measurement pointing at a forwarding/filtering behaviour rather than a
-   configuration error. **The semantics of "received frames not forwarded" on
-   this BCM56340 platform are not established**: it may legitimately count
-   VLAN-non-member or locally-destined frames. This is a lead, not a conclusion,
-   and must not be presented as a root cause.
-4. **`Gi1/0/48` counters were NOT obtained.** The console response was truncated
-   mid-output at `Total frames received without errors … 128006009`, so the
-   transmit, broadcast-transmit and discarded counters for the router trunk are
-   missing. The decisive before/after comparison cannot be made until that read
-   is re-run in full.
+3. **The counter anomaly is WITHDRAWN as evidence.** `show interfaces
+   gigabitethernet 1/0/8` (52 d 14 h since cleared) reported `Total received
+   frames not forwarded = 39,258,280` against `Total frames received without
+   errors = 2,654,358` — a ratio of 14.8×. The full `Gi1/0/48` read that
+   followed reports the same-named counter as **1,848,015 against 128,013,957**,
+   i.e. 1.44 %. Both ports' unicast/multicast/broadcast breakdowns sum exactly
+   to their respective totals, so the rx/tx counters are sound and the anomaly
+   is confined to `received frames not forwarded`. A counter that exceeds the
+   total it is supposedly a subset of **cannot be a drop counter**, so it does
+   not implicate the switch and the earlier reading of it was wrong. Recorded
+   here so nobody re-opens it from the raw numbers alone.
+4. **`Gi1/0/48` counters obtained on the second read** (52 d 14 h 17 m since
+   cleared), after the first response was truncated by the terminal. Full block
+   available; see rows 19-22. **The decisive delta test has still not been run**:
+   the trigger fired once without a follow-up counter read, so the result is
+   inconclusive rather than negative.
 5. **Router-side learning does not prove the broadcast request arrives.**
    `/interface bridge host print where vid=40` shows four hv02 guest MACs dynamic
    on `ether2`, and `/ip arp` shows `10.40.40.72` as `DC … reachable`. MikroTik

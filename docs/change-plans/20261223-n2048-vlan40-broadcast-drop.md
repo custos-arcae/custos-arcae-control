@@ -144,22 +144,45 @@ the disposable lab guest 316, each immediately reverted and re-verified.
 **Conclusion:** the loss is confined to the N2048 between the hv02 guest trunk
 and `Gi1/0/48`, and it affects **broadcast** while passing **known-unicast**.
 
-**Refuted by evidence 12-13:** the original leading candidate — VLAN 40/41
-missing from the guest trunk's `allowed vlan` — is **false**. Both VLANs are
-configured on `Gi1/0/8`. Storm-control / `switchport block` also appear absent
-from the interface configuration.
+**Refuted — candidate 1 (rows 12-13):** VLAN 40/41 missing from the guest
+trunk's `allowed vlan` is **false**. Both VLANs are configured on `Gi1/0/8`.
 
-**New surviving candidate:** the two trunks are configured **asymmetrically**.
-`Gi1/0/48` carries a `switchport general allowed vlan add … tagged` registration
-line; `Gi1/0/8` has **none**. Whether that 802.1Q general-membership difference
-is what suppresses broadcast flooding from the guest trunk is **not established**
-— `show vlan id 40` is the read that settles it, by listing which ports the
-switch actually considers tagged members of VLAN 40.
+**Refuted — candidate 2 (2026-12-24 re-read):** the `switchport general allowed
+vlan` registration asymmetry is **also false**. `show vlan id 40` and
+`show vlan id 41` each list `Gi1/0/1`, **`Gi1/0/8`**, **`Gi1/0/48`** and
+`Te1/0/2` as **Static** members, and `show interfaces trunk` shows both
+`Gi1/0/8` and `Gi1/0/48` participating **and STP-forwarding** VLANs 40-41.
+`show storm-control` reports only `802.3x Flow Control Mode: Enable` — no
+storm-control profile is configured anywhere.
 
-**Narrowing from row 16:** unicast from the guest trunk reaches the router and is
-learned on `ether2` under VID 40, so the defect is **specific to broadcast
-delivery** from `Gi1/0/8` toward `Gi1/0/48`, not a general VLAN-40 outage on that
-port. Any remaining candidate must explain a broadcast-only asymmetry.
+**Therefore the switch configuration is correct and symmetric, and no
+configuration statement on this device explains the fault.** The §6 conclusion
+that the loss is confined to the N2048 *path* stands; the inference that it is a
+N2048 *configuration defect* does not. This is a runtime forwarding behaviour
+and must not be "fixed" by editing config.
+
+### 6b. Additional observations from the 2026-12-24 console read
+
+1. **`Gi1/0/1` is a live member of VLAN 40 and VLAN 41.** The port table records
+   it as "Shutdown — reserved future LAG (was old MikroTik trunk, link down)",
+   and the 2026-08-29 fleet VLAN audit notes the planned "MOVE TRUNK to
+   Gi1/0/1" action was **never executed**. A port that documentation calls shut
+   appearing as a member of both AI VLANs is a discrepancy worth resolving: if
+   it is administratively up and cabled to a stale device, it is a second path
+   in the same broadcast domain and a candidate for MAC-table mis-learning.
+   **Not yet checked** — needs `show interfaces status` (one command per line).
+2. **`Gi1/0/6` contradicts the port table.** The device reports description
+   `TRUNK-PVE-PROD-HV03-GUESTS` participating in `(1),50` only, while the table
+   records `Gi1/0/6` as pve-prod-hv01's `nic0` VM trunk in **VLAN 40**. The
+   device is authoritative for its own configuration; the table row is stale.
+3. **Router-side learning does not prove the broadcast request arrives.**
+   `/interface bridge host print where vid=40` shows four hv02 guest MACs
+   dynamic on `ether2`, and `/ip arp` shows `10.40.40.72` as `DC … reachable`.
+   MikroTik builds both from **received frames**, and the pinned guests send
+   unicast to the router constantly — so these entries are equally explained by
+   unicast and do **not** establish that a broadcast ARP request crossed the
+   switch. Separating those two possibilities requires the two-sided capture in
+   §7 step 3.
 
 ## 7. Apply steps (gated; ordered)
 
@@ -168,8 +191,9 @@ port. Any remaining candidate must explain a broadcast-only asymmetry.
 | 1 | Complete the console reads — **one command per line; this CLI rejects `;` chaining**, and `show mac-address-table` is not a valid verb on this revision | `show vlan id 40` · `show vlan id 41` · `show storm-control` · `show interfaces trunk` · `show running-config interface gigabitethernet 1/0/8` | console proven + revert staged | read-only |
 | 1b | Cross-check the switch's own view of the guest MACs via the router (the CLI route failed) | RB5009: `/interface bridge host print where vid=40` | router reachable | read-only |
 | 2 | Record the defect actually found (do not assume) | paste step-1 output to the restricted evidence store | §5 complete | read-only |
-| 3 | **Conditional on step 1.** If `show vlan id 40` does **not** list `Gi1/0/8` as a tagged member despite `switchport trunk allowed vlan 30,40-41`, register the port in the VLAN the way the router trunk is registered: | `configure` → `interface gigabitethernet 1/0/8` → `switchport general allowed vlan add 30,40-41 tagged` → `end` → `copy running-config startup-config` | step 1 output reviewed by approver **before** the write; if `Gi1/0/8` **is** listed as tagged, **do not apply this** — the candidate is wrong and the plan must be re-derived | `no switchport general allowed vlan …`, or whole-config revert |
-| 3b | If `Gi1/0/8` is already a tagged member, stop and re-diagnose | no command | — | n/a |
+| 3 | **No configuration corrective exists** — every config-level candidate is refuted by §6/§6b. Establish which side loses the frame with a **simultaneous two-sided capture** while guest 316 is unpinned | hv02: `tcpdump -ni nic1 -e arp` · RB5009: `/tool sniffer-start interface=ether2` then `/tool sniffer-stop` (read-only) | both capture points reachable | read-only |
+| 3b | Resolve the `Gi1/0/1` discrepancy — it is a member of both AI VLANs but documented as shut | `show interfaces status` · `show running-config interface gigabitethernet 1/0/1` | — | read-only |
+| 3c | **Only if step 3 or 3b identifies an actual defect:** write the specific corrective statement into this section, obtain approver sign-off, then apply under the staged revert | *to be filled from evidence — intentionally blank* | approver sign-off on the named statement | whole-config revert |
 | 4 | Re-run the §6 broadcast test | capture on `nic1` while guest 316 is unpinned | §8 pass criteria | re-pin guest 316 |
 
 No step in this plan writes to any guest, to the RB5009, or to `inventories/production/**`.
@@ -191,6 +215,10 @@ Evidence → restricted store (ADR-0010), **not** committed to Git.
 ## 9. Stop conditions
 
 - Console path not proven, or whole-config revert not staged → do not write.
+- **The switch configuration was verified correct and symmetric on 2026-12-24.**
+  Do **not** edit VLAN, trunk, general-VLAN or storm-control configuration as a
+  fix. Any write must follow a defect positively identified by the two-sided
+  capture in §7 step 3, never by inference from a refuted candidate.
 - The corrective statement cannot be expressed as a single, named change → stop;
   the defect is not yet understood.
 - Management path lost mid-apply → trigger the staged revert immediately.
@@ -252,11 +280,21 @@ trunk plus the serial console remain available.
 - [ ] **Follow-up**: correct `dell-n2048-port-table.md` — hv02 `nic0`/`nic1`
   labels inverted (corrected by MAC in `jol-infrastructure` PR #293); trunk row
   recorded as `30,40` but the device reads **`30,40-41`** (confirmed on the
-  console 2026-12-24, so the doc fix is now fact, not inference); the port table
-  also omits the `switchport general allowed vlan` distinction that
-  `Gi1/0/48` carries; `Last verified` stale.
+  console 2026-12-24, so the doc fix is now fact, not inference); `Last verified`
+  stale. The `switchport general allowed vlan` difference between `Gi1/0/48` and
+  `Gi1/0/8` is still a real configuration inconsistency worth documenting, but it
+  was **disproven as the cause** of the broadcast drop (§6b) and must not be
+  presented as the fix.
 - [ ] Note for capacity planning: the router documents `vlan41` as
   `;;; JolArca-AI-hv02`, which no repository records.
+- [ ] **New follow-up (2026-12-24):** `Gi1/0/1` is a Static member of VLAN 40
+  and 41 but the port table records it as Shutdown/link-down and the 2026-08-29
+  audit says the trunk move to it was never executed. Establish whether it is up
+  and what is cabled to it; if it is an unintended member of the AI VLANs,
+  remove it under its own change request.
+- [ ] **New follow-up (2026-12-24):** `Gi1/0/6` device description
+  `TRUNK-PVE-PROD-HV03-GUESTS` with VLANs `(1),50` contradicts the port table's
+  pve-prod-hv01 / VLAN 40 row. Correct the table row (device is authoritative).
 
 ## 13. Approvals
 

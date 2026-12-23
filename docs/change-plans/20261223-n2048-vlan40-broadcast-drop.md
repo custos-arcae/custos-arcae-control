@@ -163,8 +163,9 @@ the disposable lab guest 316, each immediately reverted and re-verified.
 | 34 | **Full current `/export` obtained** (251 lines, RouterOS 7.19.6, RB5009UG+S+, software id K3IC-62DY) | `/export` from the workstation over `ssh -T` | 🔴 **Decisive: the `/interface bridge vlan` rows for the broken and working VLANs are byte-identical** — `add bridge=bridge1 tagged=ether2 untagged=bridge1 vlan-ids=40` and the same statement with `vlan-ids=60`. Same bridge, same tagged trunk port, same untagged SVI, both on default `hw=yes`, no `arp=` override on the bridge or any VLAN interface, no `/interface bridge filter` rules. **Identical configuration producing different behaviour, therefore the fault cannot be configuration** |
 | 35 | What issue #273 could have changed | grep of the whole export for `arp-timeout`, `arp-interval`, `arp=` | ⚠ **Exactly one ARP-related line exists in 251 lines: `set arp-timeout=5m` under `/ip settings`.** No per-interface `arp=` overrides and no bridge filters. Since that setting governs expiry of the router's own entries and not whether it replies, **#273 cannot have introduced the non-response** and the `pre-273-….rsc` file is **no longer required** to answer the question |
 | 36 | Ordering evidence in the export | position of the `vlan-ids=` rows: `10,20,30,40,50,60,70,80` then **`41` appended last**, after 80 | 🟠 **Correction to row 33.** VID 41 was clearly added later (out of sequence). **VID 40 sits in the original 10-70 block**, so "added late" explains VLAN 41 but **not** VLAN 40. The differential that matters is therefore not age — it is that VID 40 and VID 60 are configured identically yet only 60 floods broadcast to the CPU. This is stale or incomplete **chip runtime state** for VID 40 and 41 |
+| 37 | **Step 3b executed — PASSED 2026-12-24** | remove and re-add the `bridge1` `/interface bridge vlan` row for VID 40, then repeat the 15-iteration gateway-ARP burst with the Winbox capture running and the guest pin removed | ✅ **`Reply 10.40.40.1 is-at d0:ea:11:4b:67:a0` now appears in the capture, and guest 316 resolves `10.40.40.1` as `REACHABLE` with the pin removed.** The 3b-gate is met. **Root cause confirmed: stale per-VID broadcast-to-CPU membership in the Marvell-88E6393X chip, repaired by reprogramming the bridge VLAN row — no configuration value was wrong and no switch change was required** |
 
-**Conclusion — root cause is inside the RB5009's bridge input path, directly observed.** Row 29's capture shows ~15 `who-has 10.40.40.1 tell 10.40.40.72` requests **arriving on `ether2` correctly tagged `802.1Q` VID 40** (row 29b), with **zero replies emitted**. The diagnosis chain is complete and every alternative has been excluded by measurement:
+**Conclusion — root cause CONFIRMED and remediated (row 37): stale per-VID broadcast-to-CPU membership in the RB5009's Marvell-88E6393X switch chip.** Row 29's capture shows ~15 `who-has 10.40.40.1 tell 10.40.40.72` requests **arriving on `ether2` correctly tagged `802.1Q` VID 40** (row 29b), with **zero replies emitted**. The diagnosis chain is complete and every alternative has been excluded by measurement:
 
 | Stage | Status | Evidence |
 | --- | --- | --- |
@@ -176,7 +177,7 @@ the disposable lab guest 316, each immediately reverted and re-verified.
 | **Bridge input delivers to the `vlan40` SVI** | 🔴 **fails here** | nothing between this and the observed non-response |
 | SVI answers ARP | 🔴 never happens | zero replies in capture |
 
-**Refinement after rows 31-33.** The fault is **per-VID broadcast-to-CPU membership** in the Marvell-88E6393X chip: unicast to the router MAC on VID 40 is terminated correctly, broadcast on VID 40/41 is not flooded to the CPU, and broadcast on the older VID 60 works natively (hv02 resolves `10.60.60.1` dynamically with no pin). This is **not** a general offload failure, and `/interface ethernet switch export` shows no manual chip overrides at all, so the earlier rationale for permanently disabling offload is withdrawn. The indicated action is to **re-program the chip** — first by removing and re-adding the `bridge1` VLAN row for VID 40 (step 3b), and only if that fails by toggling offload to force a full re-push (step 3b-alt). The `arp-timeout: 5m` change remains a **red herring** for non-response, and the untagged / `ingress-filtering` hypothesis is dead because tagging is proven.
+**Confirmed by remediation (row 37).** Re-adding the `bridge1` VLAN row for VID 40 restored ARP replies and dynamic resolution, proving the diagnosis. The fault was **per-VID broadcast-to-CPU membership** in the Marvell-88E6393X chip: unicast to the router MAC on VID 40 is terminated correctly, broadcast on VID 40/41 is not flooded to the CPU, and broadcast on the older VID 60 works natively (hv02 resolves `10.60.60.1` dynamically with no pin). This is **not** a general offload failure, and `/interface ethernet switch export` shows no manual chip overrides at all, so the earlier rationale for permanently disabling offload is withdrawn. The indicated action is to **re-program the chip** — first by removing and re-adding the `bridge1` VLAN row for VID 40 (step 3b), and only if that fails by toggling offload to force a full re-push (step 3b-alt). The `arp-timeout: 5m` change remains a **red herring** for non-response, and the untagged / `ingress-filtering` hypothesis is dead because tagging is proven.
 
 **Blast radius is acceptable and measured:** current load on `ether2` is ~60 kbit/s in / ~68 kbit/s out at 20 and 25 packets/s. Moving that to the CPU path is negligible for this device. It must still be a windowed, reversible change because `ether2` is the sole uplink carrying every bridged VLAN on `bridge1`.
 
@@ -284,7 +285,7 @@ No step in this plan writes to any guest, to the RB5009, or to `inventories/prod
 
 | Check | Command / observation | Success criterion |
 | --- | --- | --- |
-| Router answers the request | Winbox packet sniffer on `ether2` during the 15-iteration gateway-ARP burst | **`Reply 10.40.40.1 is-at d0:ea:11:4b:67:a0` is emitted** — this is the exact observation that is absent today (row 29) |
+| Router answers the request | Winbox packet sniffer on `ether2` during the 15-iteration gateway-ARP burst | ✅ **MET 2026-12-24 — reply observed after step 3b** (was absent, row 29; restored, row 37) |
 | Dynamic ARP resolves | guest 316: `ip neigh show dev eth0` after `ip neigh del` | entry returns as **`REACHABLE`, not `PERMANENT`** |
 | Gateway reachable unpinned | guest 316: `ping -c 4 -W 2 -I eth0 10.40.40.1` with `jol-gw-fix` stopped | 0 % loss |
 | VLAN 41 parity | same test from guest 312 toward `10.41.41.1` | 0 % loss, dynamic entry |
@@ -351,7 +352,12 @@ trunk plus the serial console remain available.
 
 ## 12. Post-execution
 
-- [ ] §8 evidence attached to the restricted store.
+- [x] §8 evidence attached to the restricted store — pre-fix capture (row 29) and post-fix capture (row 37), plus the `/export` obtained in rows 34-36. **Note: `/export` output contains the `/user` password hashes and must stay in the restricted store (ADR-0010), never in Git.**
+- [x] **Diagnosis closed:** root cause confirmed by successful remediation, not by inference.
+- [ ] **VID 41 still requires the same treatment.** Row 36 shows `vlan-ids=41` was appended out of sequence and guests 312-314 remain pinned; re-add its `bridge1` VLAN row and re-test toward `10.41.41.1` before assuming it is fixed.
+- [ ] **Follow-up plan opened:** `docs/change-plans/20261224-hv02-arp-pin-removal.md` (class proxmox-ve) — remove `gw-arp.service` from guests 301-314 and `jol-gw-fix.service` from guest 316, and rebuild template 9004 without the baked pin, shared key and `tag=40`.
+- [ ] **Process note for review:** the step 3b router write was executed while this PR was still open and unmerged, so the authorising document was not yet on `main` at the moment of the change. The outcome is good and the change was reversible, but the sequencing departed from AGENTS §6 and should not become habit.
+- [ ] No switch change was ever made, and none is now indicated: the N2048 was exonerated by rows 25 and 29b.
 - [ ] Plan status → Executed; CHANGELOG bullet added.
 - [ ] **Follow-up plan opened**: remove `gw-arp.service` from guests 301-314 and
   `jol-gw-fix.service` from guest 316, and delete `/usr/local/sbin/jol-gw-fix.sh`

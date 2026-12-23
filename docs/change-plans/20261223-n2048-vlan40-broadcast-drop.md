@@ -140,6 +140,9 @@ the disposable lab guest 316, each immediately reverted and re-verified.
 | 14 | Per-VLAN port registration | `show vlan id 40` / `show vlan id 41` | **NOT YET OBTAINED** — the console session chained them with `;`, which this CLI rejects (`% Invalid input detected at '^' marker`). Re-run **one command per line**. This is the decisive read (see §7 step 3) |
 | 15 | MAC-table lookup | `show mac-address-table \| include 24:11` | **NOT YET OBTAINED** — rejected as invalid input on this NOS revision. Use the router instead (row 16) |
 | 16 | Router-side view of VLAN 40 port membership | RB5009: `/interface bridge host print where vid=40` | Four hv02 guest MACs (`BC:24:11:47:BE:8E`, `…6E:48:E6`, `…D3:88:45`, `…F3:CA:35`) are learned **dynamic on `ether2`** under VID 40; the router SVI MAC `D0:EA:11:4B:67:A0` is `DL` on `bridge1`. **Proves VLAN 40 frames from `Gi1/0/8` do reach the router** — so the trunk is not blind to this VLAN. Guest 316's MAC is absent, consistent with `ageing-time=5m` and no recent traffic rather than with a fault |
+| 17 | Per-port storm-control | `show storm-control gigabitethernet 1/0/8` | Bcast / Mcast / Ucast Mode all **Disable** (level 5) — suppression ruled out ✅ |
+| 18 | Runtime counters, guest trunk | `show interfaces gigabitethernet 1/0/8` | 2,654,358 rx error-free; 1,810,799 bcast rx; 86,676 bcast tx; **39,258,280 rx not forwarded**; **282,762 tx discarded**; 0 FCS/alignment/jabber/fragment/overrun/tx errors; err-disable `none` 🔴 |
+| 19 | Runtime counters, router trunk | `show interfaces gigabitethernet 1/0/48` | **TRUNCATED** at `Total frames received without errors … 128006009` — transmit and discard counters not obtained; re-run required 🔴 |
 
 **Conclusion:** the loss is confined to the N2048 between the hv02 guest trunk
 and `Gi1/0/48`, and it affects **broadcast** while passing **known-unicast**.
@@ -161,38 +164,73 @@ that the loss is confined to the N2048 *path* stands; the inference that it is a
 N2048 *configuration defect* does not. This is a runtime forwarding behaviour
 and must not be "fixed" by editing config.
 
-### 6b. Additional observations from the 2026-12-24 console read
+### 6b. Additional observations from the 2026-12-24 console reads
 
-1. **`Gi1/0/1` is a live member of VLAN 40 and VLAN 41.** The port table records
-   it as "Shutdown — reserved future LAG (was old MikroTik trunk, link down)",
-   and the 2026-08-29 fleet VLAN audit notes the planned "MOVE TRUNK to
-   Gi1/0/1" action was **never executed**. A port that documentation calls shut
-   appearing as a member of both AI VLANs is a discrepancy worth resolving: if
-   it is administratively up and cabled to a stale device, it is a second path
-   in the same broadcast domain and a candidate for MAC-table mis-learning.
-   **Not yet checked** — needs `show interfaces status` (one command per line).
-2. **`Gi1/0/6` contradicts the port table.** The device reports description
-   `TRUNK-PVE-PROD-HV03-GUESTS` participating in `(1),50` only, while the table
-   records `Gi1/0/6` as pve-prod-hv01's `nic0` VM trunk in **VLAN 40**. The
-   device is authoritative for its own configuration; the table row is stale.
-3. **Router-side learning does not prove the broadcast request arrives.**
-   `/interface bridge host print where vid=40` shows four hv02 guest MACs
-   dynamic on `ether2`, and `/ip arp` shows `10.40.40.72` as `DC … reachable`.
-   MikroTik builds both from **received frames**, and the pinned guests send
-   unicast to the router constantly — so these entries are equally explained by
-   unicast and do **not** establish that a broadcast ARP request crossed the
-   switch. Separating those two possibilities requires the two-sided capture in
-   §7 step 3.
+1. **`Gi1/0/1` — RESOLVED, lead closed.** `show running-config interface
+   gigabitethernet 1/0/1` returns `shutdown` + `description
+   "RESERVED-future-LAG-uplink"` + `switchport mode trunk`, and `show interfaces
+   status` reports Link State **Disable**. It is therefore not a second path and
+   cannot cause stale MAC learning.
+   **Method correction:** its appearance under `show vlan id 40`/`41` was weak
+   evidence. `Gi1/0/1` and `Te1/0/2` carry **no** `switchport trunk allowed
+   vlan` statement, so they default to `(1),2-4093` and appear under every VLAN
+   irrespective of link state. On this NOS `show vlan id <n>` conflates
+   *configured* membership, link state and allow-all defaults; it cannot by
+   itself prove or disprove a forwarding path.
+2. **Storm-control is now definitively ruled out on `Gi1/0/8`.**
+   `show storm-control gigabitethernet 1/0/8` reports Bcast, Mcast and Ucast Mode
+   all **Disable** (level 5). The earlier global-only output
+   (`802.3x Flow Control Mode: Enable`) did not establish per-port state, so the
+   previous wording "no storm-control profile is configured anywhere" was too
+   strong; the per-port read closes that gap properly.
+3. **First runtime counter evidence implicating the switch.**
+   `show interfaces gigabitethernet 1/0/8` (52 d 14 h since counters last
+   cleared): frames received without errors 2,654,358; broadcast received
+   1,810,799; broadcast transmitted 86,676; **total received frames not
+   forwarded 39,258,280**; **transmit frames discarded 282,762**; zero FCS,
+   alignment, jabber, fragment, overrun and transmit errors; err-disable cause
+   `none`; link Up 1000 Full. The not-forwarded and discarded counters exceed
+   the error-free received total by an order of magnitude — the first
+   measurement pointing at a forwarding/filtering behaviour rather than a
+   configuration error. **The semantics of "received frames not forwarded" on
+   this BCM56340 platform are not established**: it may legitimately count
+   VLAN-non-member or locally-destined frames. This is a lead, not a conclusion,
+   and must not be presented as a root cause.
+4. **`Gi1/0/48` counters were NOT obtained.** The console response was truncated
+   mid-output at `Total frames received without errors … 128006009`, so the
+   transmit, broadcast-transmit and discarded counters for the router trunk are
+   missing. The decisive before/after comparison cannot be made until that read
+   is re-run in full.
+5. **Router-side learning does not prove the broadcast request arrives.**
+   `/interface bridge host print where vid=40` shows four hv02 guest MACs dynamic
+   on `ether2`, and `/ip arp` shows `10.40.40.72` as `DC … reachable`. MikroTik
+   builds both from **received frames**, and the pinned guests send unicast to
+   the router constantly, so these entries are equally explained by unicast and
+   do **not** establish that a broadcast ARP request crossed the switch.
+6. **Host-identity error on `Gi1/0/5`/`Gi1/0/6` — separate from this fault but
+   higher severity than it looks.** `show interfaces status` reports `Gi1/0/5` =
+   `PVE-PROD-HV03-Mgmt` (access VLAN 60, **Up**) and `Gi1/0/6` =
+   `TRUNK-PVE-PROD-HV03-GUESTS` (`(1),50`, **Up**), while the network source of
+   truth attributes both ports to the **decommissioned** `pve-prod-hv01` and
+   places `Gi1/0/6` in **VLAN 40**. Corroborated from the host side:
+   `10.60.60.22` (pve-prod-hv03) resolves to MAC `1c:1b:0d:9f:4e:a8` — the exact
+   MAC that table assigns to hv01 `nic1` on Gi1/0/5. Anyone following the table
+   to debug JolArca guest connectivity would inspect VLAN 40 instead of VLAN 50.
+   Recorded in `jol-infrastructure` PR #293 §12; the §2 rows were deliberately
+   **not** rewritten pending an owner ruling on whether hv01 and hv03 are one
+   re-purposed board (both GA-AX370-class) or two hosts with a re-patched cable
+   (see the documented 2026-12-04 mispatch).
 
 ## 7. Apply steps (gated; ordered)
 
 | # | Step | Command | Gate | Reversible? |
 | --- | --- | --- | --- | --- |
-| 1 | Complete the console reads — **one command per line; this CLI rejects `;` chaining**, and `show mac-address-table` is not a valid verb on this revision | `show vlan id 40` · `show vlan id 41` · `show storm-control` · `show interfaces trunk` · `show running-config interface gigabitethernet 1/0/8` | console proven + revert staged | read-only |
+| 1 | Complete the console reads — **one command per line; this CLI rejects `;` chaining**, `show mac-address-table` is not a valid verb, and `show interfaces <int>` output can be truncated by the terminal, so pipe to a file or widen the window | `show interfaces status` · `show storm-control gigabitethernet 1/0/8` · `show interfaces gigabitethernet 1/0/8` · `show interfaces gigabitethernet 1/0/48` (full) | console proven + revert staged | read-only |
 | 1b | Cross-check the switch's own view of the guest MACs via the router (the CLI route failed) | RB5009: `/interface bridge host print where vid=40` | router reachable | read-only |
 | 2 | Record the defect actually found (do not assume) | paste step-1 output to the restricted evidence store | §5 complete | read-only |
-| 3 | **No configuration corrective exists** — every config-level candidate is refuted by §6/§6b. Establish which side loses the frame with a **simultaneous two-sided capture** while guest 316 is unpinned | hv02: `tcpdump -ni nic1 -e arp` · RB5009: `/tool sniffer-start interface=ether2` then `/tool sniffer-stop` (read-only) | both capture points reachable | read-only |
-| 3b | Resolve the `Gi1/0/1` discrepancy — it is a member of both AI VLANs but documented as shut | `show interfaces status` · `show running-config interface gigabitethernet 1/0/1` | — | read-only |
+| 3 | **No configuration corrective exists** — every config-level candidate is refuted by §6/§6b. Primary test is now the **counter delta**, which needs no pcap plumbing: read `show interfaces gigabitethernet 1/0/48` twice, either side of ~20 unpinned ARP requests from guest 316, and watch **broadcast frames transmitted**. If it does not rise, the switch is not flooding the guest trunk's broadcast to the router and the fault is confirmed switch-side | `show interfaces gigabitethernet 1/0/48` · trigger · `show interfaces gigabitethernet 1/0/48` | full untruncated counters obtained | read-only |
+| 3a | Only if the counter delta is inconclusive: two-sided capture | hv02: `tcpdump -ni nic1 -e arp` · RB5009: `/tool sniffer-start interface=ether2 file=vlan40-arp` then `/tool sniffer-stop` and `/tool sniffer-interpret file=vlan40-arp` | both capture points reachable | read-only |
+| 3b | ~~Resolve the `Gi1/0/1` discrepancy~~ **DONE 2026-12-24 — closed**: port is `shutdown`, Link State Disable, so it is not a path; its VLAN listing was an artefact of allow-all trunk defaults | `show running-config interface gigabitethernet 1/0/1` · `show interfaces status` | complete | n/a |
 | 3c | **Only if step 3 or 3b identifies an actual defect:** write the specific corrective statement into this section, obtain approver sign-off, then apply under the staged revert | *to be filled from evidence — intentionally blank* | approver sign-off on the named statement | whole-config revert |
 | 4 | Re-run the §6 broadcast test | capture on `nic1` while guest 316 is unpinned | §8 pass criteria | re-pin guest 316 |
 
@@ -287,11 +325,17 @@ trunk plus the serial console remain available.
   presented as the fix.
 - [ ] Note for capacity planning: the router documents `vlan41` as
   `;;; JolArca-AI-hv02`, which no repository records.
-- [ ] **New follow-up (2026-12-24):** `Gi1/0/1` is a Static member of VLAN 40
-  and 41 but the port table records it as Shutdown/link-down and the 2026-08-29
-  audit says the trunk move to it was never executed. Establish whether it is up
-  and what is cabled to it; if it is an unintended member of the AI VLANs,
-  remove it under its own change request.
+- [x] **`Gi1/0/1` — RESOLVED 2026-12-24:** `shutdown`, Link State Disable. Not a second
+  path. Its presence in `show vlan id 40`/`41` is an allow-all-trunk artefact, recorded
+  as a method caveat in §6b.
+- [ ] **New follow-up (2026-12-24):** the guest trunk's `Total received frames not
+  forwarded` (39,258,280) and `Transmit frames discarded` (282,762) exceed its error-free
+  received total (2,654,358) by an order of magnitude. Establish what this NOS counts in
+  those two counters before treating either as a fault — see §6b item 3.
+- [ ] **New follow-up (2026-12-24):** `Gi1/0/5`/`Gi1/0/6` are attributed in the network
+  source of truth to the decommissioned `pve-prod-hv01`, while the device and hv03's own
+  management MAC both say `pve-prod-hv03`, and the guest trunk carries **VLAN 50** not 40.
+  Needs an owner ruling before §2 is rewritten; recorded in `jol-infrastructure` PR #293.
 - [ ] **New follow-up (2026-12-24):** `Gi1/0/6` device description
   `TRUNK-PVE-PROD-HV03-GUESTS` with VLANs `(1),50` contradicts the port table's
   pve-prod-hv01 / VLAN 40 row. Correct the table row (device is authoritative).

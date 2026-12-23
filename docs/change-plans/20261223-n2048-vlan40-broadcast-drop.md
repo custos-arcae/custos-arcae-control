@@ -138,7 +138,8 @@ the disposable lab guest 316, each immediately reverted and re-verified.
 | 12 | Guest trunk VLAN membership (console) | `show running-config interface gigabitethernet 1/0/8` | `description "TRUNK-PVE-PROD-HV02-GUESTS"`, `switchport mode trunk`, **`switchport trunk allowed vlan 30,40-41`** — VLAN 40 **and** 41 are present. **No** `switchport general allowed vlan` line. **No** storm-control / `switchport block` line 🔴 |
 | 13 | Router trunk VLAN membership (console) | `show running-config interface gigabitethernet 1/0/48` | `description "MikroTik-RB5009-TRUNK-ALL-VLANs"`, `switchport mode trunk`, **`switchport general allowed vlan add 10,20,30,40-41,50,60,70,85,90 tagged`**, `switchport trunk allowed vlan 10,20,30,40-41,50,60,70,85,90` |
 | 14 | Per-VLAN port registration | `show vlan id 40` / `show vlan id 41` | **NOT YET OBTAINED** — the console session chained them with `;`, which this CLI rejects (`% Invalid input detected at '^' marker`). Re-run **one command per line**. This is the decisive read (see §7 step 3) |
-| 15 | MAC-table lookup | `show mac-address-table \| include 24:11` | **NOT YET OBTAINED** — rejected as invalid input on this NOS revision. Use the router instead: `/interface bridge host print where vid=40` |
+| 15 | MAC-table lookup | `show mac-address-table \| include 24:11` | **NOT YET OBTAINED** — rejected as invalid input on this NOS revision. Use the router instead (row 16) |
+| 16 | Router-side view of VLAN 40 port membership | RB5009: `/interface bridge host print where vid=40` | Four hv02 guest MACs (`BC:24:11:47:BE:8E`, `…6E:48:E6`, `…D3:88:45`, `…F3:CA:35`) are learned **dynamic on `ether2`** under VID 40; the router SVI MAC `D0:EA:11:4B:67:A0` is `DL` on `bridge1`. **Proves VLAN 40 frames from `Gi1/0/8` do reach the router** — so the trunk is not blind to this VLAN. Guest 316's MAC is absent, consistent with `ageing-time=5m` and no recent traffic rather than with a fault |
 
 **Conclusion:** the loss is confined to the N2048 between the hv02 guest trunk
 and `Gi1/0/48`, and it affects **broadcast** while passing **known-unicast**.
@@ -154,6 +155,11 @@ line; `Gi1/0/8` has **none**. Whether that 802.1Q general-membership difference
 is what suppresses broadcast flooding from the guest trunk is **not established**
 — `show vlan id 40` is the read that settles it, by listing which ports the
 switch actually considers tagged members of VLAN 40.
+
+**Narrowing from row 16:** unicast from the guest trunk reaches the router and is
+learned on `ether2` under VID 40, so the defect is **specific to broadcast
+delivery** from `Gi1/0/8` toward `Gi1/0/48`, not a general VLAN-40 outage on that
+port. Any remaining candidate must explain a broadcast-only asymmetry.
 
 ## 7. Apply steps (gated; ordered)
 

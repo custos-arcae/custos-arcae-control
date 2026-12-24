@@ -22,7 +22,7 @@
 | Depends on | `docs/change-plans/20261223-n2048-vlan40-broadcast-drop.md` §6 rows 34-37 — **router prerequisite SATISFIED for VID 40 (row 37) and VID 41 (this plan, P2)** |
 | PR | link (fill on open) |
 | Filed | 2026-12-24 |
-| Status | Approved (PR #50 merged) — **not executed**; window still unbooked |
+| Status | **BLOCKED — execution attempted and aborted 2026-12-24.** The router prerequisite this plan depends on did not hold; see §7. Do not remove any further pin |
 
 ## 1. Roles
 
@@ -109,8 +109,8 @@ follow-up has a working in-estate precedent rather than needing design work.
 - [ ] **P1 — VID 40 re-program verified.** Evidence: a gateway-ARP burst from guest 316 with
   the pin removed produces `Reply 10.40.40.1 is-at d0:ea:11:4b:67:a0` at the router and
   `REACHABLE` in the guest. *(Already met — row 37 of the dependency plan.)*
-- [x] **P2 — VID 41 re-program VERIFIED 2026-12-24.** `bridge1` VLAN 41 was re-added the same way as VLAN 40; a burst toward `10.41.41.1` from guest 312 resolved **`REACHABLE`**. This is **independently corroborated from the router's own table**: `/ip arp print where interface=vlan41` lists `10.41.41.11 BC:24:11:E4:80:32`, `10.41.41.12 BC:24:11:06:2E:84` and `10.41.41.13 BC:24:11:CC:CE:59` all with flags **`DC` — DYNAMIC and COMPLETE**, i.e. the router received an ARP reply from each JolArca guest. That was structurally impossible before the re-program, and it contrasts with the `vlan40` rows which carry only `D` with status `failed`. Both affected VLANs are therefore re-programmed and **VMIDs 312-314 are no longer blocked**.
-- [x] **P2b — VID 40 re-program verified** — dependency plan row 37, gate met 2026-12-24.
+- [ ] **P2 — REOPENED 2026-12-24: NOT verified.** The `DC` flags originally cited here prove only the **router-initiated** direction (router broadcast egress + guest unicast reply), which was never broken. Guest-initiated ARP toward `10.41.41.1` has **not** been demonstrated, and the equivalent test on VLAN 40 **failed outright** (see §7 execution record). Treat 312-314 as blocked again.
+- [ ] **P2b — REOPENED 2026-12-24: the VID 40 gate does not reproduce.** With the unit disabled and the pin deleted, 6 `who-has 10.40.40.1 tell 10.40.40.72` requests egressed hv02 `nic1` and **zero replies returned** (100 % loss, neighbour `INCOMPLETE`). Rolled back successfully.
 - [!] **Live re-check on 2026-12-24 (expected, not a regression):** guests 312, 313 and 314 each still show `10.41.41.1 lladdr d0:ea:11:4b:67:a0 PERMANENT` with `gw-arp` **`enabled`**. The pins are still installed because removing them is this plan's job. **Because the unit is still enabled, any reboot re-installs the pin**, so a post-removal verification must be done after a `systemctl disable`, not merely after deleting the neighbour entry.
 - [ ] **P3 — per-guest pre-state captured.** For each VMID: `ip neigh show dev eth0`,
   `systemctl is-enabled <unit>`, and a pinned-interface ping. Saved to the restricted store.
@@ -156,6 +156,36 @@ ssh hv02 'qm config 9004 | grep -E "ciuser|sshkeys|net0"'
 
 **Note on step 5:** deletion is deliberately a separate, later action from disabling. The
 units remain on disk through steps 1-4 so that rollback is one command.
+
+### 7.1 Execution record — guest 316, ABORTED 2026-12-24
+
+Attempted under §7 steps 1-4 for guest 316 only. **No other guest was touched.**
+
+| # | Action | Result |
+| --- | --- | --- |
+| 1 | `qm set 316 --nameserver 10.40.40.1` | ✅ **Applied and RETAINED.** Verified present in `qm config 316`. This corrects a latent misconfiguration found during P3: netplan declared `nameservers: [10.60.60.1]` — the **management VLAN** — on a VLAN 40 guest, so the next reboot would have pointed a tenant guest at cross-VLAN DNS. hv03's guests all declare their own-VLAN gateway (`10.50.50.1`), which is the correct pattern. Independent of the ARP fault, this is a real improvement. |
+| 2 | P3 pre-state capture | ✅ 201-line capture (`/tmp/p50-316-prestate.txt`, restricted store — **not** Git). Unit `enabled` + `active`, pin `PERMANENT`, `Type=oneshot`, guest 316 has **no** `gw-arp`, only `jol-gw-fix`. |
+| 3 | P4 out-of-band path | ✅ `serial0: socket`, `vga: serial0`, `agent: enabled=1`, guest agent responsive → `qm terminal 316` available. |
+| 4 | `systemctl disable --now jol-gw-fix` | ✅ `is-enabled` = **`disabled`**, unit file and script left on disk per §7 (deletion deferred to step 5). |
+| 5 | `ip neigh del 10.40.40.1 dev eth0` | ✅ entry removed (`flush` would have silently no-opped on `nud permanent`). |
+| 6 | Dynamic resolution test | 🔴 **FAILED.** 12 forced-ARP pings at 4/s → **100 % packet loss**, neighbour `INCOMPLETE`. |
+| 7 | Path capture `tcpdump -ni nic1` | 🔴 **6 `who-has 10.40.40.1 tell 10.40.40.72` egressing; 0 replies; 6 packets total.** Requests leave the host, nothing returns. |
+| 8 | Rollback | ✅ `systemctl enable --now jol-gw-fix` → `PERMANENT` restored, `enabled`, `active`, **0 % loss**, DNS resolving, both files intact. Confirmed by two independent reads. |
+
+**Two operational faults of my own, recorded so they are not repeated:**
+
+1. **The first attempt isolated the guest.** A single long `qm guest exec` was used for disable → delete
+   → ping → verdict → rollback. It exceeded the exec timeout and returned a bare `{"pid": …}`, so the
+   in-guest rollback branch never ran while the disable and pin-delete **had**. The guest sat with no
+   gateway until a separate manual rollback. **Fix applied in the second attempt: short, single-purpose
+   execs, with rollback issued unconditionally as its own step.**
+2. **The §7 sequence was run before the §5 gate was re-proven in the correct direction**, i.e. inside an
+   unbooked window (§4 still `TODO`). The plan's own ordering was followed but its prerequisite had
+   silently rotted.
+
+**Stop condition triggered (per §9):** *"if any guest fails to resolve dynamically, re-pin it and
+abort."* **No further guest may have a pin removed** until the router-side defect is re-fixed and
+verified by a **guest-initiated** test.
 
 ## 8. Verification
 

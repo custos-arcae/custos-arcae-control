@@ -121,9 +121,9 @@ follow-up has a working in-estate precedent rather than needing design work.
   in a separate later step, so `systemctl enable --now` restores a guest immediately.
 - [ ] **P6 — the guest agent is responsive** on every target (`qm agent <vmid> ping`), so
   state can be read and verified without SSH credentials per guest.
-- [ ] **P7 — host backup position understood.** `hv02` runs vzdump jobs for **301-303 and
-  312-314 only**; guests 304-311 and 316 are **not** backed up. Record that a failed change
-  on those cannot be restored from backup, only rolled forward.
+- [x] **P7 — host backup position understood, and CORRECTED 2026-12-24.** `hv02` runs vzdump jobs for **301-303 and 312-314**; guests 304-311 and 316 are **not** backed up, so a failed change on those is forward-repair only.
+  🔴 **The original version of this bullet was verified too narrowly.** It treated a guest being named in `jobs.cfg` as proof of backup coverage. Triaging the pbs01 watchdog alert (see §7.5) showed that 312-314 were *written* nightly yet **unmonitored for retention** for ~68 hours, because the retention watcher's `FRESH_GROUPS` list never included them. Coverage now means: job defined **and** landing **and** listed in the retention watch. Only the first two were ever checked here.
+
 - [ ] Change plan approved by all CODEOWNERS-required reviewers.
 
 ## 6. Pre-flight checks
@@ -329,6 +329,48 @@ and plan copies of the script are the same bytes (`sha256 9ad536ea…`).
 and nothing in this chain can. It also inherits the transport's single point of failure: the puller is
 a **user** timer on the operator's workstation, so alerts stop if that machine is off.
 
+### 7.5 Triage of the pbs01 gate-5c alert (raised by §7.4's verification run)
+
+§7.4's end-to-end test surfaced three **pre-existing, unrelated** live alerts:
+`ALERT pbs01: 3 CRITICAL(s) (last OK: 68 h ago)` for `ns/jolarca-hv02/vm/312`, `/313`, `/314` —
+present on `pbs-store` but in **neither** `FRESH_GROUPS` nor `FROZEN_GROUPS`.
+
+Gate 5c deliberately offers two dispositions with opposite consequences, so the decision was made on
+evidence rather than convenience. **Verdict: live producers → add to `FRESH_GROUPS`. Retirement
+rejected.**
+
+| Evidence (read-only) | Measured |
+| --- | --- |
+| Newest snapshot per group, taken from the **directory name** (mtime is unreliable — nightly prune and monthly verify touch the directories) | `2026-12-24T02:10:07Z`, `02:10:18Z`, `02:10:47Z` |
+| Snapshots per group | 3 each, spanning 2026-12-22 → 2026-12-24, matching the nightly job at 04:10 EET |
+| Group `owner` file | `backup-jolarcahv02@pbs!hv02-push` on all three — an **active** principal |
+| Source VMs | 312-314 present and `running` on pve-prod-hv02 |
+| Namespace census | `ns/jolarca-hv02` contains exactly these three groups |
+
+The 2026-12-21 `FROZEN_GROUPS` retirement (jol-hv01 / jol-llm) is the precedent for the **opposite**
+case — source, custodian copies and physical drives all destroyed. Writing an erasure-log entry for
+these groups would have been factually false and, worse, would have created a sanctioned basis for
+deleting **live** backups.
+
+**Root cause:** `FRESH_GROUPS` was authored for `ns/jol-hv02/vm/301-303` and
+`ns/jolarca-hv03/vm/210-217` and never extended when the JolArca trio was placed on hv02. Gate 5c
+therefore behaved **correctly** — the sensor worked; no snapshot was ever missing or stale. What was
+absent was any check that backups would *continue* landing, which is the precise failure class that
+let hv01's stopped backups go unnoticed.
+
+**Fix owner is `jol-infrastructure`, not this hub** — the watchdog is tracked at
+`scripts/maintenance/pbs01-health-check.sh` with a fixture at
+`scripts/maintenance/tests/test-pbs01-gate5b.sh`. Implemented there with change record
+`changes/CHG-pbs01-fresh-groups-jolarca-hv02.md`. Deployed and verified: baseline `rc=1` / 3
+CRITICALs → post-deploy unmodified run `rc=0` / **0 CRITICALs**, repo and node hashes equal
+(`09fc117b…`), both fixtures green (`gate5b` all passed; `fleet-health-pull-count` 21 passed /
+0 failed).
+
+**Why it is recorded here rather than fixed here.** PBS retention watching belongs to the tenant
+repo that owns the watchdog. Bundling a cross-org edit into this hub plan would violate ADR-0005 §2
+and hide a production change behind an unrelated ARP plan. The hub records the finding and the
+decision, and the P7 bullet above was corrected as a direct consequence.
+
 ## 8. Verification
 
 | Check | Command / observation | Success criterion |
@@ -413,13 +455,10 @@ for VMIDs 304-311 or 316 (P7), so a destroyed filesystem would be a rebuild, not
 - [ ] **Follow-up:** the transport is a user timer on the operator workstation, so alerts
       stop when that machine is off. Move to a host-independent receiver once `ca-monitoring`
       exists. Delivery is currently proven only to "accepted by the session bus".
-- [ ] **NEW finding surfaced by the §7.4 verification run (out of scope here, needs an
-      owner):** the scheduled pull reported `ALERT pbs01: 3 CRITICAL(s) (last OK: 68 h ago)` —
-      archived groups `ns/jolarca-hv02/vm/312`, `/313`, `/314` exist on `pbs-store` but appear
-      in **neither** `FRESH_GROUPS` nor `FROZEN_GROUPS`, so their backups are unmonitored for
-      retention. These are the same JolArca guests P7 records as covered by
-      `jolarca-hv02-nightly`, so P7 needs re-checking against retention groups rather than job
-      definitions. It has been alerting for roughly three days unresolved.
+- [x] **pbs01 gate-5c alert triaged and closed 2026-12-24** — see §7.5. Live producers, added to `FRESH_GROUPS` in `jol-infrastructure` (change record `CHG-pbs01-fresh-groups-jolarca-hv02.md`); deployed and verified `rc=0` with 0 CRITICALs.
+- [ ] **Follow-up:** retention coverage is hand-maintained in both directions. Gate 5c catches `present-but-unlisted`, but nothing reconciles `FRESH_GROUPS` against the actual vzdump job set, so a new tenant guest can be silently unwatched again — which is exactly how the 68-hour alert above was created. Deriving the list from `jobs.cfg` or the namespace census would remove the class.
+- [ ] **Follow-up:** re-audit P7 for **all 15** guests against retention groups, not job definitions. 304-311 and 316 have no vzdump job at all, and 301-303 are in `FRESH_GROUPS` but were never checked for `owner`-principal validity.
+
 - [ ] **Follow-up:** express the *absence* of the pin declaratively in the spoke's
       `community.proxmox` guest definition, so a future rebuild cannot reintroduce it.
 - [ ] **Follow-up:** replace `jol-gw-fix.sh`'s DNS behaviour with a declared cloud-init

@@ -54,6 +54,7 @@ the template-level source so future clones never inherit it.
 | 307-311 | Custos central (`ca`) | hub `ca-*` carve-out (SCOPE.md §Named exception) | `gw-arp.service` | — |
 | 312-314 | JolArca (`ja`) | `custos-arcae-control-jolarca-marketplace` / `jolarca-infrastructure` | `gw-arp.service` (pins `10.41.41.1`) | — |
 | 316 | Custos, lab | hub | `jol-gw-fix.service` | `/usr/local/sbin/jol-gw-fix.sh` (also sets DNS) |
+| — | **Qualifier (2026-12-24)** | — | pins were applied **at boot**; on 2026-12-24 six of the 301-314 guests had **lost** theirs while the unit still read `active` — see §7.2 | — |
 | 9004 | template (JoL lineage) | `jol-infrastructure` | `jol-gw-fix.service` baked in the disk | `ciuser: jol-admin`, shared `sshkeys`, `net0 ... tag=40` |
 
 ### 3.2 Explicitly out of scope
@@ -186,6 +187,60 @@ Attempted under §7 steps 1-4 for guest 316 only. **No other guest was touched.*
 **Stop condition triggered (per §9):** *"if any guest fails to resolve dynamically, re-pin it and
 abort."* **No further guest may have a pin removed** until the router-side defect is re-fixed and
 verified by a **guest-initiated** test.
+
+### 7.2 Six production guests found with NO gateway — silent workaround failure
+
+While sampling post-abort state, **VMIDs 301, 302, 303, 305, 307 and 310 showed
+`10.40.40.1 INCOMPLETE` and 100 % packet loss to their own gateway** — their pin was
+absent, so they had no outbound route. Guests 304, 306, 308, 309, 311-314 and 316 still
+had theirs.
+
+**Restoration:** for each affected guest, `systemctl restart gw-arp`, which re-runs the unit's
+own `ExecStart`. No new configuration was introduced. **Verified outcome: 15/15 guests now show
+`PERMANENT` and `0 % packet loss`.**
+
+**Why the failure was invisible — this is the important part.** The production unit is:
+
+```
+Type=oneshot
+RemainAfterExit=yes
+After=network.target
+ExecStart=/usr/sbin/ip neigh replace 10.40.40.1 lladdr d0:ea:11:4b:67:a0 dev eth0 nud permanent
+```
+
+`RemainAfterExit=yes` makes systemd report the unit **`active` indefinitely after one successful
+run**. A static neighbour entry is not durable against a link flap or interface re-initialisation,
+so once it is lost **nothing re-applies it and the unit still reads healthy**. Every guest showed
+`active` while six had no gateway. Any monitoring that checks service state — rather than the
+neighbour table itself — cannot detect this class of failure.
+
+**What is known about the trigger, and what is not:**
+
+| Evidence | Value |
+| --- | --- |
+| Boot times of the six | `2026-12-22 21:52` → `21:59`, a staggered fleet reboot |
+| Guests 304 / 306 in the same window | boots `21:51` / `21:52` — pins **intact** |
+| Consequence | the reboot alone did not strip pins; loss is per-guest and post-boot |
+
+🔴 **The proximate cause of the entry loss is NOT established.** Candidates not yet excluded:
+a flap on hv02 `vmbr1` or the guest taps, `After=network.target` racing interface configuration on
+some boots, or residue of earlier diagnostic testing on this incident. **This must not be recorded
+as solved.** It is logged as an open finding, and it is the reason pin removal cannot proceed even
+independently of the router defect.
+
+**New prerequisites this adds to the plan:**
+
+- [ ] **P8 — the pin-loss trigger is identified.** Until then, a removed workaround cannot be
+  replaced with a self-healing mechanism, because we do not know what breaks the current one.
+- [ ] **P9 — monitoring for the silent failure exists.** Until a neighbour-table check (not a
+  service-state check) runs against these guests, an isolated guest is indistinguishable from a
+  healthy one. Six production guests were dark without any signal.
+
+**Effect on §7:** the one-guest-at-a-time rule limited this to an observation rather than an
+outage, and no production guest was *modified* by this plan's steps — the `restart` restored each
+guest to its own documented state. But the plan's premise that the pins are currently working
+uniformly across all 15 guests was **false**, and §3.1's "15/15 pinned" needs the qualifier
+*pinned at boot*, not *pinned now*.
 
 ## 8. Verification
 

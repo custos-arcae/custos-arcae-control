@@ -22,7 +22,7 @@
 | Depends on | `docs/change-plans/20261223-n2048-vlan40-broadcast-drop.md` §6 rows 34-37 — **router prerequisite SATISFIED for VID 40 (row 37) and VID 41 (this plan, P2)** |
 | PR | link (fill on open) |
 | Filed | 2026-12-24 |
-| Status | Draft |
+| Status | Approved (PR #50 merged) — **not executed**; window still unbooked |
 
 ## 1. Roles
 
@@ -68,15 +68,31 @@ the template-level source so future clones never inherit it.
   It is removed with the unit, but the *replacement* DNS configuration belongs to the
   spoke's provisioning definition, not to this plan (§12).
 
-### 3.3 Known scope limitation
+### 3.3 Scope confirmed by enumerating hv03 (CLOSED 2026-12-24)
 
-The neighbour sweep that established "15 of 15 guests are pinned" ran **only on
-`pve-prod-hv02`**. `pve-prod-hv03` has never been enumerated for guests, and the dependency
-plan separately found that its uplinks are documented against the wrong host and the wrong
-guest VLAN (Gi1/0/5/Gi1/0/6, VLAN 50 rather than the recorded hv01 / VLAN 40). If hv03 carries
-guests whose ARP depends on the same chip behaviour, they may hold the same pins and are
-**outside this plan's coverage**. Enumerate hv03 before declaring the shadow-config problem
-closed.
+The original concern was that the "15 of 15 pinned" finding rested on a `pve-prod-hv02`-only
+sweep, so `pve-prod-hv03` might hold unpinned-but-identical shadow config outside this plan.
+**A live read-only sweep of hv03 closes that question: the scope is 15 guests, not more.**
+
+| Observation | Result |
+| --- | --- |
+| Identity | `pve-prod-hv03.jol.lan`, PVE `9.3.1`, kernel `7.0.14-32-pve`, up 18 days — matches `inventories/production/lt-vilnius-01/host_vars/pve-prod-hv03.yml` (`role: jolarca-production`) **already on `main`** |
+| Guests | VMIDs **210-217** running (`market01`, `arka-edge01`, `arka-app01`, `arka-db01`, `arka-worker01`, `arka-ops01`, `arka-audit01`, `arka-admin01`) + templates **9001**, **9002** stopped |
+| Network placement | every guest `net0: ...,bridge=vmbr1,tag=50`, addresses in `10.50.50.0/24` — **VLAN 50, not 40** |
+| Static neighbour entries | **no `PERMANENT` entry appears in `ip neigh show` on any of the eight guests** |
+| Workaround units | `gw-arp` and `jol-gw-fix` both **`not-found`** on all eight; no `/etc/systemd/system/gw-arp.service`, no `jol-gw-fix.service`, no `/usr/local/sbin/jol-gw-fix.sh` |
+| Router corroboration | `/ip arp print where interface=vlan50` shows `10.50.50.10 BC:24:11:96:7A:AC` flagged **`DC` — DYNAMIC + COMPLETE**, i.e. ARP on VLAN 50 resolves natively; `/interface bridge host print where vid=50` learns all seven `arka-*` MACs on `ether2` |
+| Backup posture | `vzdump: jolarca-hv03-nightly`, enabled, `vmid 210,211,212,213,214,215,216,217`, storage `jolarca-pbs01`, `keep-daily=7,keep-weekly=4,keep-monthly=6` — **full coverage, unlike hv02 (P7)** |
+
+**Why hv03 needed no workaround, and what that proves.** VLAN 50 ARP works unaided while VLAN
+40/41 did not, on the same `bridge1`, same trunk port, same router MAC. That is a third data
+point confirming the diagnosis is **per-VID chip state** rather than any host-side
+misconfiguration, and it means **no guest on hv03 is in scope for this plan.**
+
+**One reusable fact for §12.** Every hv03 guest declares `nameserver: 10.50.50.1` in
+`qm config` — cloud-init DNS, set declaratively at the guest definition. That is precisely the
+mechanism guest 316 lacks and that `jol-gw-fix.sh` was compensating for, so the §12 DNS
+follow-up has a working in-estate precedent rather than needing design work.
 
 ## 4. Maintenance window
 
@@ -207,7 +223,7 @@ for VMIDs 304-311 or 316 (P7), so a destroyed filesystem would be a rebuild, not
 ## 12. Post-execution
 
 - [x] **Router-side prerequisite complete:** `bridge1` VLAN rows for both VID 40 and VID 41 re-programmed and verified. Nothing in this plan is gated on the router any longer.
-- [ ] Enumerate `pve-prod-hv03` guests and check them for the same pins (§3.3).
+- [x] **`pve-prod-hv03` enumerated 2026-12-24:** VMIDs 210-217 plus templates 9001/9002, all on `bridge=vmbr1,tag=50`, **zero** static neighbour entries and **zero** workaround units. Scope confirmed at 15 guests; no change to §3.1 needed.
 - [ ] §8 evidence attached to the restricted store.
 - [ ] **Each tenant's own system of record updated** — this plan authorises and coordinates,
       but per ADR-0005 §2 a tenant's guest record is never held in another tenant's repo, and
@@ -219,8 +235,7 @@ for VMIDs 304-311 or 316 (P7), so a destroyed filesystem would be a rebuild, not
 - [ ] **Follow-up:** replace `jol-gw-fix.sh`'s DNS behaviour with a declared cloud-init
       `nameserver` in the spoke definition — removing the unit silently drops the only thing
       that set DNS on guest 316.
-- [ ] **Follow-up:** register templates 9000/9003/9004 and the replacement template in an
-      inventory — none of them appears in any tracked file today.
+- [ ] **Follow-up:** register the template estate in an inventory. Live on the cluster but absent from any tracked file: **9000, 9003, 9004 on hv02** and **9001, 9002 on hv03**. 9001/9002 are same-vintage siblings of 9004 (`tpl-ubuntu2404-20261017-*`) yet carry **none** of its four inherited properties, which makes 9004 the outlier rather than the family — worth stating when the replacement template is chosen.
 - [ ] **Follow-up:** decide guest 316's disposition (destroy by date, or promote via the
       lawful-home decision in the dependency plan).
 - [ ] Plan status → Executed; CHANGELOG bullet added.

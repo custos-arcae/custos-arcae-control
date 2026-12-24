@@ -232,7 +232,7 @@ independently of the router defect.
 
 - [ ] **P8 — the pin-loss trigger is identified.** Until then, a removed workaround cannot be
   replaced with a self-healing mechanism, because we do not know what breaks the current one.
-- [ ] **P9 — monitoring: implementation in review, not yet on `main`.** A read-only neighbour-table + live-ping check for every **running** guest on `proxmox_nodes` has been authored as a new play in `ansible/playbooks/verify-site.yml` (`--limit proxmox_nodes`, enforcing with `-e verify_site_fail_on_drift=true`). It asserts `PERMANENT` or `REACHABLE` **plus** a successful ping, and deliberately does not consult `systemctl is-active`, which is the exact signal that hid this failure. Guests are discovered device-side via `qm list` filtered to `running`, so no VMID enters hub inventory (SCOPE.md) and stopped templates (9000/9003/9004) cannot produce permanent false positives. **This stays unticked until that PR merges** — ticking a prerequisite on its own unmerged PR is the sequencing error already recorded twice in this incident.
+- [x] **P9 — monitoring DEPLOYED and OBSERVED FIRING 2026-12-24.** Two layers now exist. (1) **Authoritative logic**: the read-only play in `ansible/playbooks/verify-site.yml` (merged `4c05f1a`; `--limit proxmox_nodes`, enforcing with `-e verify_site_fail_on_drift=true`), whose CI `Ansible lint & offline checks` job genuinely executed with 0 failures across 35 files. (2) **Node-local 5-minute cron on `pve-prod-hv02`**: `/etc/cron.d/hv02-gw-neighbour-check` running `/usr/local/sbin/hv02-gw-neighbour-check.sh`, whose tracked source of truth is `ansible/files/hv02-gw-neighbour-check.sh` (see §7.3). Chosen over a control-node cron because the check needs no credentials, keeps running when the workstation is off, and `qm list` already enumerates exactly the guests that node owns. The alert path is proven deterministically by `--selftest` (pinned->healthy, dynamic->healthy, incomplete->ALERT, no-route->ALERT, templates-excluded->PASS) rather than by breaking a live guest. First observed fire: **`2026-12-24T20:05:01Z OK guests=15 bad=0`**, written by the cron daemon, not by a shell.
   Verified on 2026-12-24 against the live estate, read-only: extraction returned exactly the 15 running guests with templates excluded, and the probe emitted `GWSTATE=OK neigh=permanent ping=ok` for sampled guests including all six that had been dark (301, 302, 303, 305, 307, 310). A full independent sweep confirmed **15/15 pinned and reachable**, so the restorations have held. Gates: `yamllint` rc=0, `ansible-lint --profile production` 0 failures across 35 files, `--syntax-check` clean.
 
 
@@ -241,6 +241,34 @@ outage, and no production guest was *modified* by this plan's steps — the `res
 guest to its own documented state. But the plan's premise that the pins are currently working
 uniformly across all 15 guests was **false**, and §3.1's "15/15 pinned" needs the qualifier
 *pinned at boot*, not *pinned now*.
+
+### 7.3 Deployment record — the P9 monitor on `pve-prod-hv02`
+
+| Item | Value |
+| --- | --- |
+| Script | `/usr/local/sbin/hv02-gw-neighbour-check.sh`, mode `0750`, owner `root:root`, 5648 bytes |
+| Tracked source | `ansible/files/hv02-gw-neighbour-check.sh` — **the node copy is not the master copy** |
+| `sha256` | `89dde7a1000aee33ce23a9f04f5d2c81a009503309f5d2016583ec6a4d191473`, verified byte-identical to the tracked file at install |
+| Schedule | `/etc/cron.d/hv02-gw-neighbour-check`, mode `0644`, `*/5 * * * * root` |
+| Logs | `/var/log/hv02-gw-neighbour-check.log` (mode `0600`, self-trimmed to 5000 lines) and `.cron.out` |
+| Provenance | every file names this plan and `verify-site.yml`; the cron file names the rollback command |
+| Read-only audit | searched the installed file for `ip neigh replace/add/delete/flush`, `systemctl start/stop/enable/disable/restart/mask`, `qm start/stop/shutdown/reboot/reset/destroy/set/migrate`, `ifreload`, `iptables` → **none present** |
+| Non-interference | `/usr/local/bin/jol-hv02-health-check.sh` and `/etc/cron.d/jol-hv02-health` `sha256` **identical before and after** (`a096d00a…`, `0d5ff09d…`). That watchdog covers ZFS capacity, redundancy, growth rate and backup failure — it reports **zero** mentions of `neigh`, `gateway` or `qm guest exec`, so this check is additive, not duplicated |
+| First fire | `2026-12-24T20:05:01Z OK guests=15 bad=0`, written by the cron daemon |
+| Rollback | `rm -f /etc/cron.d/hv02-gw-neighbour-check /usr/local/sbin/hv02-gw-neighbour-check.sh` and optionally the two log files |
+
+**Why a node-local copy at all, when the playbook is the authority.** The playbook needs a control
+node, credentials and an operator; a host-local cron does not, and keeps watching while nobody is
+logged in. That convenience is exactly what produced the original shadow config in this incident —
+`gw-arp.service` and `jol-gw-fix.service` existed on fifteen guests and in no repository — so the
+node file carries a provenance header, its bytes are tracked under `ansible/files/`, and this section
+records the hashes. **It is declared interim state, not a silent hand-edit.** Its permanent home is a
+role or the spoke's host management, tracked as a follow-up below.
+
+**A deployment bug worth recording.** The first `/etc/cron.d` file was written without a trailing
+newline, and **cron silently ignores an unterminated final line** — the job installed cleanly, looked
+correct in `cat`, and simply never ran. Six minutes of waiting is what proved it, not the install
+exit code. The file now ends `0a` and a byte check is part of the deployment record above.
 
 ## 8. Verification
 
@@ -315,6 +343,14 @@ for VMIDs 304-311 or 316 (P7), so a destroyed filesystem would be a rebuild, not
       the hub's SCOPE.md carve-out covers only the five named `ca-*` service VMs. The guest
       state change belongs in the owning spoke (interim: `jol-`, `viavitae-`,
       `jolarca-infrastructure`).
+- [ ] **Follow-up:** move the P9 monitor out of a hand-installed node file into a managed
+      artefact — `proxmox_ve` role content or the spoke's host management — and delete
+      `/usr/local/sbin/hv02-gw-neighbour-check.sh` plus its cron entry when it does. Until then
+      §7.3 is the declaration that keeps it from becoming shadow config.
+- [ ] **Follow-up:** extend the same check to `pve-prod-hv03` and `prox01` once hv03's guest
+      population is confirmed (§3.3), or run the playbook centrally instead.
+- [ ] **Follow-up:** wire the ALERT line to a real notification path. Today the failure lands
+      only in a log file and in cron mail, which is a weaker guarantee than P9 intends.
 - [ ] **Follow-up:** express the *absence* of the pin declaratively in the spoke's
       `community.proxmox` guest definition, so a future rebuild cannot reintroduce it.
 - [ ] **Follow-up:** replace `jol-gw-fix.sh`'s DNS behaviour with a declared cloud-init

@@ -112,10 +112,48 @@ shadow-config class this whole incident was about.
 | ISO 27001 A.8.15 / A.8.22 (logging, network segregation) | §1, §4 |
 | ISO 27001 A.8.32 (change management) | §4 (drift → change plan) |
 
+## 3c. Alert delivery
+
+The gateway check is registered in the operator workstation's fleet puller
+(`~/.local/bin/jol-fleet-health-pull.sh`, target label `hv02-gw`), so a failure is delivered as a
+desktop notification instead of only landing in a node log:
+
+```
+hv02 ALERTS.log-style record  ->  jol-fleet-health.timer (*/15 min, user timer)
+                               ->  ~/.local/share/jol-fleet-health/pull.log
+                               ->  notify-send -u critical on the operator desktop
+```
+
+Trigger a scoped test pull without touching any other host:
+
+```bash
+# Runs on: the operator workstation (jol@ubuntu).
+ONLY=hv02-gw ~/.local/bin/jol-fleet-health-pull.sh; echo rc=$?
+tail -8 ~/.local/share/jol-fleet-health/pull.log
+```
+
+Read `pull.log`, not the exit code, for the delivery verdict: `OK hv02-gw: all gates pass`,
+`ALERT hv02-gw: N CRITICAL(s)`, or one of two distinct failure classes the puller distinguishes —
+`unreachable or SSH failed … monitoring blind, not green` (rc=255) and
+`produced no completion marker — gate coverage UNVERIFIED`.
+
+**Contract any watchdog registered here must satisfy**, or alerts are silently lost:
+
+1. one record per failure, shaped `[<UTC ts>] CRITICAL: <text>` — counted by fixed-string `CRITICAL: `
+2. **no summary line may contain `CRITICAL: `** — counting a human summary inflates the number the
+   operator triages by (the measured "6 vs 5" incident)
+3. print `HEALTH CHECK COMPLETE` on every completed run, alert or not
+
+Delivery is proven only to *"notification accepted by the session bus"*. It does **not** prove a
+human read the pop-up, and nothing in this chain can. The transport is a **user** timer on the
+operator's workstation, so alerting stops while that machine is off — a known single point of
+failure, tracked in the plan until `ca-monitoring` provides a host-independent receiver.
+
 ## 7. Revision history
 
 | Date | Revision | Author (role) | Notes |
 | --- | --- | --- | --- |
 | 2026-12-22 | 1.0 | `network-owners` | Initial read-only verify-site runbook; first check is N2048 switch drift (ADR-0004 P3). |
 | 2026-12-24 | 1.2 | `virtualisation-owners` | Added the proxmox-guest play: per-guest gateway neighbour-state + ping check for P9 of plan `20261224-hv02-arp-pin-removal`. Guests discovered via `qm list` (running only); no VMID in inventory and no role dependency. |
+| 2026-12-24 | 1.4 | `virtualisation-owners` | Added §3c: the gateway gate is registered in the fleet puller as `hv02-gw`, delivering desktop notifications; documents the three-part watchdog contract and the "accepted by the session bus" scope limit. Verified end-to-end with a synthetic trigger and recovered to OK. |
 | 2026-12-24 | 1.3 | `virtualisation-owners` | Deployed the P9 monitor as a 5-minute node-local cron on `pve-prod-hv02` (`/etc/cron.d/hv02-gw-neighbour-check` + `/usr/local/sbin/hv02-gw-neighbour-check.sh`), tracked under `ansible/files/` and recorded in plan §7.3 with hashes, read-only audit and rollback. First observed fire `2026-12-24T20:05:01Z`. |

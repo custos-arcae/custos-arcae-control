@@ -58,6 +58,15 @@ if no plan is required) and name the affected environments.
   `routeros-validation.yml` harness (AGENTS §2 one-playbook→one-runbook); the
   harness reference was moved out of `baseline-router.md` so it maps to exactly
   one runbook, and the lab-validation plan now points at it.
+- Draft change plan `docs/change-plans/20261223-n2048-vlan40-broadcast-drop.md`
+  (class `switch`): diagnose and repair the N2048 broadcast-ARP drop between the
+  `pve-prod-hv02` guest trunk and `Gi1/0/48`. Located by dual `tcpdump` on
+  `tap316i0`/`nic1` plus a read-only RB5009 audit that exonerated the guest, the
+  host's VLAN-aware bridge, the addressing and the router entirely; all fifteen
+  hv02 guests (VMIDs 301-314, 316) currently depend on an undocumented
+  `nud permanent` gateway neighbour entry in order to route at all. Diagnosis
+  and switch repair only — removing the pins from guests is a separate, gated
+  follow-up (proxmox-ve class). No device change and no inventory change here.
 
 ### Environments affected
 - `lab` only. No production change in this release.

@@ -248,7 +248,7 @@ uniformly across all 15 guests was **false**, and §3.1's "15/15 pinned" needs t
 | --- | --- |
 | Script | `/usr/local/sbin/hv02-gw-neighbour-check.sh`, mode `0750`, owner `root:root`, 5648 bytes |
 | Tracked source | `ansible/files/hv02-gw-neighbour-check.sh` — **the node copy is not the master copy** |
-| `sha256` | `89dde7a1000aee33ce23a9f04f5d2c81a009503309f5d2016583ec6a4d191473`, verified byte-identical to the tracked file at install |
+| `sha256` | v1 `89dde7a1…`; **superseded by v2 `9ad536ea…`** in §7.4 to satisfy the fleet puller contract. Repo, node and plan copies verified identical. v1 retained on the node at `/root/hv02-gw-neighbour-check.sh.v1.20261224T202408Z` for rollback |
 | Schedule | `/etc/cron.d/hv02-gw-neighbour-check`, mode `0644`, `*/5 * * * * root` |
 | Logs | `/var/log/hv02-gw-neighbour-check.log` (mode `0600`, self-trimmed to 5000 lines) and `.cron.out` |
 | Provenance | every file names this plan and `verify-site.yml`; the cron file names the rollback command |
@@ -269,6 +269,65 @@ role or the spoke's host management, tracked as a follow-up below.
 newline, and **cron silently ignores an unterminated final line** — the job installed cleanly, looked
 correct in `cat`, and simply never ran. Six minutes of waiting is what proved it, not the install
 exit code. The file now ends `0a` and a byte check is part of the deployment record above.
+
+### 7.4 Alert wiring — the monitor is connected to the existing fleet transport
+
+P9's remaining gap was that an ALERT only ever landed in a root-owned log on the node. It is now
+delivered to the operator's desktop through the transport the estate **already runs and has already
+attested**, rather than a newly invented channel.
+
+**Why not a new channel (all measured 2026-12-24, read-only):**
+
+| Candidate | Finding | Verdict |
+| --- | --- | --- |
+| PVE notification API | `/usr/share/perl5/PVE/API2/Notification.pm` **ABSENT**; `pvesh get /cluster/notifications/systems` → "No 'get' handler" | not usable |
+| Email / `MAILTO` | postfix is installed and listening on `127.0.0.1:25` only, and **`relayhost` is empty** | 🔴 **the exact silently-dead configuration that made pbs01's alerts undeliverable for ~19 h while PBS logged "notified" and TASK OK** |
+| Prometheus / Alertmanager | `prometheus-node-exporter` **inactive**; no listener on `:9100`/`:9090`/`:3000`; `ca-monitoring` is not deployed | no receiver exists |
+| Telegram | referenced only in `jol-infrastructure/CHANGELOG.md`; no tracked sender script or credential found in either org | not usable from here |
+| **fleet-health pull → desktop notify** | `jol-fleet-health.timer` **active+enabled**, every 15 min since 2026-12-16; `pull.log` and `/var/lib/jol-hv02/alert-transport-proof` show a previously observed full-chain delivery | **chosen** |
+
+**The contract this gate had to satisfy** (`~/.local/bin/jol-fleet-health-pull.sh`), all three parts
+being mandatory and each one a trap the file's own comments document:
+
+1. one record per failure shaped `[<UTC ts>] CRITICAL: <text>` — the puller counts the fixed string
+   `CRITICAL: `;
+2. **no summary line may contain that token.** Counting a human summary caused the measured
+   "6 vs 5" false-alert incident. The summary therefore reads `SUMMARY guests=N bad=K`;
+3. print `HEALTH CHECK COMPLETE` on every completed run, alert or not — without it the puller logs
+   **"gate coverage UNVERIFIED"**.
+
+The earlier version emitted `ALERT guests=… bad=…` with no `CRITICAL: ` record and no completion
+marker. **Had it been registered as-is, the failure would never have been delivered and the host
+would have alerted as UNVERIFIED every 15 minutes.** That is corrected in v2.
+
+**Registration (operator workstation, not the node):**
+
+| Change | Value |
+| --- | --- |
+| `~/.ssh/config` | new `Host hv02-gw` block, fields derived from `ssh -G hv02` (`HostName 10.60.60.21`, `User root`, `IdentityFile ~/.ssh/id_ed25519`, `IdentitiesOnly yes`). Verified: `ssh hv02-gw hostname` → `pve-prod-hv02`. Separate label is required because the puller keys per-host state on `$STATE.$host`; sharing `hv02` would let the two gates refresh each other's last-OK and corrupt triage |
+| `TARGETS` | added `"hv02-gw\|/usr/local/sbin/hv02-gw-neighbour-check.sh"` after the `hv02` entry; `bash -n` passes |
+| Backups | `~/.ssh/config.bak.<ts>`, `jol-fleet-health-pull.sh.bak.<ts>` (matching that file's existing `.bak` convention) |
+| Rollback | delete the `hv02-gw` TARGETS line and the `Host hv02-gw` block |
+
+**End-to-end proof, scoped with `ONLY=hv02-gw` so no other host was involved, and no guest was
+broken** — the failure is a synthetic VMID (a stopped template with no reachable agent) routed
+through the real detection code path via `GWCHK_TEST_EXTRA_VMID`, which the cron never sets:
+
+```
+20:28:11Z  OK    hv02-gw: all gates pass
+20:28:59Z  ALERT hv02-gw: 1 CRITICAL(s) (last OK: 0 h ago)
+           CRITICAL: hv02 guest 9004 gateway unreachable (… reason=agent-unreachable) [synthetic-transport-test]
+20:28:59Z  desktop notification accepted by the session bus (urgency=critical, rc=0)
+20:29:48Z  OK    hv02-gw: all gates pass        ← recovery after reverting the test entry
+```
+
+**Counted records = 1, not 2**, which is the direct evidence that contract rule 2 holds. Node, repo
+and plan copies of the script are the same bytes (`sha256 9ad536ea…`).
+
+**Scope limit, stated in the puller's own words and not upgraded here:** delivery is proven as far as
+*"the notification was accepted by the session bus"*. It does **not** prove a human read the pop-up,
+and nothing in this chain can. It also inherits the transport's single point of failure: the puller is
+a **user** timer on the operator's workstation, so alerts stop if that machine is off.
 
 ## 8. Verification
 
@@ -349,8 +408,18 @@ for VMIDs 304-311 or 316 (P7), so a destroyed filesystem would be a rebuild, not
       §7.3 is the declaration that keeps it from becoming shadow config.
 - [ ] **Follow-up:** extend the same check to `pve-prod-hv03` and `prox01` once hv03's guest
       population is confirmed (§3.3), or run the playbook centrally instead.
-- [ ] **Follow-up:** wire the ALERT line to a real notification path. Today the failure lands
-      only in a log file and in cron mail, which is a weaker guarantee than P9 intends.
+- [x] **ALERT routing wired to the fleet desktop transport 2026-12-24** — see §7.4; proven
+      end-to-end with a synthetic trigger, counted as exactly 1 record, and recovered to OK.
+- [ ] **Follow-up:** the transport is a user timer on the operator workstation, so alerts
+      stop when that machine is off. Move to a host-independent receiver once `ca-monitoring`
+      exists. Delivery is currently proven only to "accepted by the session bus".
+- [ ] **NEW finding surfaced by the §7.4 verification run (out of scope here, needs an
+      owner):** the scheduled pull reported `ALERT pbs01: 3 CRITICAL(s) (last OK: 68 h ago)` —
+      archived groups `ns/jolarca-hv02/vm/312`, `/313`, `/314` exist on `pbs-store` but appear
+      in **neither** `FRESH_GROUPS` nor `FROZEN_GROUPS`, so their backups are unmonitored for
+      retention. These are the same JolArca guests P7 records as covered by
+      `jolarca-hv02-nightly`, so P7 needs re-checking against retention groups rather than job
+      definitions. It has been alerting for roughly three days unresolved.
 - [ ] **Follow-up:** express the *absence* of the pin declaratively in the spoke's
       `community.proxmox` guest definition, so a future rebuild cannot reintroduce it.
 - [ ] **Follow-up:** replace `jol-gw-fix.sh`'s DNS behaviour with a declared cloud-init

@@ -232,9 +232,9 @@ independently of the router defect.
 
 - [ ] **P8 — the pin-loss trigger is identified.** Until then, a removed workaround cannot be
   replaced with a self-healing mechanism, because we do not know what breaks the current one.
-- [ ] **P9 — monitoring for the silent failure exists.** Until a neighbour-table check (not a
-  service-state check) runs against these guests, an isolated guest is indistinguishable from a
-  healthy one. Six production guests were dark without any signal.
+- [ ] **P9 — monitoring: implementation in review, not yet on `main`.** A read-only neighbour-table + live-ping check for every **running** guest on `proxmox_nodes` has been authored as a new play in `ansible/playbooks/verify-site.yml` (`--limit proxmox_nodes`, enforcing with `-e verify_site_fail_on_drift=true`). It asserts `PERMANENT` or `REACHABLE` **plus** a successful ping, and deliberately does not consult `systemctl is-active`, which is the exact signal that hid this failure. Guests are discovered device-side via `qm list` filtered to `running`, so no VMID enters hub inventory (SCOPE.md) and stopped templates (9000/9003/9004) cannot produce permanent false positives. **This stays unticked until that PR merges** — ticking a prerequisite on its own unmerged PR is the sequencing error already recorded twice in this incident.
+  Verified on 2026-12-24 against the live estate, read-only: extraction returned exactly the 15 running guests with templates excluded, and the probe emitted `GWSTATE=OK neigh=permanent ping=ok` for sampled guests including all six that had been dark (301, 302, 303, 305, 307, 310). A full independent sweep confirmed **15/15 pinned and reachable**, so the restorations have held. Gates: `yamllint` rc=0, `ansible-lint --profile production` 0 failures across 35 files, `--syntax-check` clean.
+
 
 **Effect on §7:** the one-guest-at-a-time rule limited this to an observation rather than an
 outage, and no production guest was *modified* by this plan's steps — the `restart` restored each

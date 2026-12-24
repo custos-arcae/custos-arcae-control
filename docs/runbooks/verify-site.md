@@ -66,6 +66,24 @@ ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml   playbook
   when the static entry they installed has been lost. Six production guests were dark
   in exactly that state while every unit read healthy.
 
+## 3b. Deployed instance (node-local, interim)
+
+As of 2026-12-24 the same check also runs **on `pve-prod-hv02` itself every 5 minutes**, so it keeps
+watching without a control node, credentials or a logged-in operator:
+
+```bash
+# Runs on: pve-prod-hv02 (installed by cron, not by an operator)
+cat /var/log/hv02-gw-neighbour-check.log        # one line per run
+tail -20 /var/log/hv02-gw-neighbour-check.log | grep ALERT
+/usr/local/sbin/hv02-gw-neighbour-check.sh --selftest   # proves the alert path, touches no guest
+```
+
+`OK guests=15 bad=0` is healthy; `ALERT guests=N bad=K` lists the failing VMIDs with the reason.
+This node copy is **declared interim state**, not the authority: the playbook above is, the tracked
+bytes live in `ansible/files/hv02-gw-neighbour-check.sh`, and plan §7.3 records hashes plus the
+one-line removal. Hand-editing the node file without updating the tracked copy recreates exactly the
+shadow-config class this whole incident was about.
+
 ## 4. Interpreting results
 
 | Observation | Meaning | Next action |
@@ -100,3 +118,4 @@ ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml   playbook
 | --- | --- | --- | --- |
 | 2026-12-22 | 1.0 | `network-owners` | Initial read-only verify-site runbook; first check is N2048 switch drift (ADR-0004 P3). |
 | 2026-12-24 | 1.2 | `virtualisation-owners` | Added the proxmox-guest play: per-guest gateway neighbour-state + ping check for P9 of plan `20261224-hv02-arp-pin-removal`. Guests discovered via `qm list` (running only); no VMID in inventory and no role dependency. |
+| 2026-12-24 | 1.3 | `virtualisation-owners` | Deployed the P9 monitor as a 5-minute node-local cron on `pve-prod-hv02` (`/etc/cron.d/hv02-gw-neighbour-check` + `/usr/local/sbin/hv02-gw-neighbour-check.sh`), tracked under `ansible/files/` and recorded in plan §7.3 with hashes, read-only audit and rollback. First observed fire `2026-12-24T20:05:01Z`. |

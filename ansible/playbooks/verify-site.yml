@@ -9,8 +9,11 @@
 # builds the desired VLAN/port model from inventory, reads the live running-config
 # (a read-only `show running-config`), and reports drift; and RB5009 router
 # config-drift detection (ADR-0012 §Decision 2) by reusing router_baseline the same
-# way. Additional subsystems (proxmox, backup, monitoring) are added here only
-# when their roles land.
+# way. Additional subsystems (backup, monitoring) are added here only when their
+# roles land. The proxmox play is the recorded exception: it exists to detect the
+# silent gateway-isolation failure in plan 20261224-hv02-arp-pin-removal §7.2, and
+# ansible/roles/proxmox_ve/ is still empty, so waiting for the role would defer a
+# live-impact monitor. It carries no provisioning logic and inventories no guests.
 #
 # Runbook: docs/runbooks/verify-site.md (AGENTS §2: one playbook -> one runbook).
 #
@@ -113,5 +116,126 @@
           {{ inventory_hostname }} router drift: {{ router_baseline_drift | length }}
           declared line(s) not present on the device.
         success_msg: "{{ inventory_hostname }} router config matches the declared model."
+        quiet: true
+      when: verify_site_fail_on_drift | default(false) | bool
+
+- name: Verify site - proxmox guests (read-only)
+  hosts: proxmox_nodes
+  gather_facts: false
+  become: false
+  strategy: ansible.builtin.linear
+  # Informational by default: an isolated guest must be reported for every node
+  # rather than aborting the run on the first one. Set
+  # verify_site_fail_on_drift=true to make it fail a scheduled check instead.
+  any_errors_fatal: false
+  serial: 1
+
+  vars:
+    # P9 (plan 20261224-hv02-arp-pin-removal §7.2): a gateway neighbour entry in
+    # PERMANENT or REACHABLE state, plus a successful ping, is the only evidence
+    # that a guest can actually reach its gateway. `systemctl is-active` is
+    # deliberately NOT consulted: the workaround units are Type=oneshot with
+    # RemainAfterExit=yes, so they report active forever after a single successful
+    # run even after the static entry they installed has been lost. Six production
+    # guests were found with no gateway this way while every unit read `active`.
+    #
+    # Guest discovery is done device-side with `qm list` on purpose. SCOPE.md
+    # excludes VM/CT guest definitions from this hub, so VMIDs must never be
+    # enumerated in inventory; discovering them here also means a newly created
+    # guest is covered by the check without any hub change.
+    verify_site_proxmox_probe: |
+      GW=$(ip route show default | awk '{print $3}')
+      if [ -z "$GW" ]; then echo "GWSTATE=BAD reason=no-default-route"; exit 0; fi
+      NEIGH=$(ip neigh show "$GW" dev eth0)
+      STATE=unknown
+      case "$NEIGH" in
+        *PERMANENT*) STATE=permanent ;;
+        *REACHABLE*) STATE=dynamic ;;
+        *INCOMPLETE*) STATE=incomplete ;;
+        *FAILED*) STATE=failed ;;
+        *PROBE*) STATE=probe ;;
+      esac
+      if ping -c 3 -W 2 -I eth0 "$GW" >/dev/null 2>&1; then PING=ok; else PING=loss; fi
+      if [ "$STATE" = permanent ] || [ "$STATE" = dynamic ]; then
+        if [ "$PING" = ok ]; then R=OK; else R=BAD; fi
+      else
+        R=BAD
+      fi
+      echo "GWSTATE=$R gw=$GW neigh=$STATE ping=$PING"
+
+  pre_tasks:
+    - name: Assert proxmox guest read-only verification contract
+      ansible.builtin.assert:
+        that:
+          - custos_environment is defined
+          - asset_id is defined
+        fail_msg: >-
+          verify-site is READ-ONLY and requires the node inventory contract
+          (custos_environment, asset_id). See AGENTS §2.
+        quiet: true
+      delegate_to: localhost
+
+  tasks:
+    - name: List guests on the node
+      # noqa: command-instead-of-module - Proxmox `qm list` has no Ansible module
+      # equivalent for a live guest inventory on the node itself.
+      ansible.builtin.command: qm list
+      register: verify_site_proxmox_list
+      changed_when: false
+      failed_when: false
+
+    - name: Derive the running guest identifiers
+      # `qm list` also reports stopped templates (9000/9003/9004 on hv02), which have
+      # no reachable guest agent. Filtering on the running state stops the play from
+      # reporting them as isolated on every run.
+      ansible.builtin.set_fact:
+        verify_site_proxmox_vmids: >-
+          {{ verify_site_proxmox_list.stdout_lines | default([]) | map('trim')
+             | select('match', '^[0-9]+\s+\S+\s+running\s')
+             | map('regex_replace', '^([0-9]+)\s.*$', '\1') | list }}
+
+    - name: Check each guest gateway reachability
+      ansible.builtin.command:
+        argv:
+          - qm
+          - guest
+          - exec
+          - --timeout=15
+          - "{{ item }}"
+          - --
+          - /bin/sh
+          - -c
+          - "{{ verify_site_proxmox_probe }}"
+      loop: "{{ verify_site_proxmox_vmids }}"
+      register: verify_site_proxmox_probe_results
+      changed_when: false
+      failed_when: false
+      when: verify_site_proxmox_vmids | length > 0
+
+    - name: Collect guests that cannot reach their gateway
+      ansible.builtin.set_fact:
+        verify_site_proxmox_isolated: >-
+          {{ verify_site_proxmox_probe_results.results | default([])
+             | map(attribute='stdout', default='') | map('trim')
+             | reject('match', '.*GWSTATE=OK.*') | list }}
+
+    - name: Report per-node guest gateway reachability
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: {{ verify_site_proxmox_vmids | default([]) | length }}
+          guest(s) checked, {{ verify_site_proxmox_isolated | length }} unable to reach
+          their gateway{{ (': ' ~ (verify_site_proxmox_isolated | join('; ')))
+          if verify_site_proxmox_isolated | length > 0 else '' }}
+
+    - name: Signal an isolated guest
+      ansible.builtin.assert:
+        that:
+          - verify_site_proxmox_isolated | length == 0
+        fail_msg: >-
+          {{ inventory_hostname }}: {{ verify_site_proxmox_isolated | length }} guest(s)
+          have no usable gateway neighbour entry. This is the silent failure class in
+          plan 20261224-hv02-arp-pin-removal §7.2 — the workaround units still report
+          `active`, so service-state monitoring cannot detect it.
+        success_msg: "{{ inventory_hostname }}: all checked guests reach their gateway."
         quiet: true
       when: verify_site_fail_on_drift | default(false) | bool

@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-25 |
 | Deciders | `@custos-arcae/platform-leads`, `@custos-arcae/security-reviewers` (teams, not individuals — GDPR Art. 5(1)(c)) |
 | Applies to | How VM/LXC guests are created and configured across the estate; the classification and build order of YouGile |
@@ -35,6 +35,8 @@ unoperable and unauditable. A control that cannot be reproduced or proven fails
 SOC 2 CC8.1 / ISO 27001 change management.
 
 ## Decision
+
+**Adopted by the owner on 2026-12-25.**
 
 ### 1. Cattle, defined as code — the code is the source of truth, not the VM
 
@@ -110,7 +112,7 @@ the model and the classification only.
 | A | Configure/install each VM individually (pets) | **Rejected** | Unoperable and unauditable at ~500; reproduces the shadow-asset and non-rebuildable failures already observed. |
 | B | Admit YouGile as a sixth `ca-*` central VM | **Rejected** | Would force a superseding amendment to the ADR-0005 closed list for a non-central app; wrong ownership layer. |
 | C | Adopt Proxmox-VM Terraform now for guest lifecycle | **Rejected (for now)** | Dual authority with Ansible at tens of guests; deferred per ADR-0011 to the build-out trigger. |
-| — | **Chosen:** declarative cattle, Ansible-authoritative, YouGile as spoke-owned pilot | **Accepted (proposed)** | Reproducible, disposable, auditable; avoids the closed-list amendment; proves the method on the cheapest guest first. |
+| — | **Chosen:** declarative cattle, Ansible-authoritative, YouGile as spoke-owned pilot | **Accepted** | Reproducible, disposable, auditable; avoids the closed-list amendment; proves the method on the cheapest guest first. |
 
 ## Consequences
 
@@ -144,7 +146,12 @@ the model and the classification only.
 | GDPR Art. 5(1)(c) / Art. 32 | No personal data here; per-tenant templates stop one tenant's identity leaking into another's guests. |
 | ISO 27001 A.8.13 (backup) | Pilot pipeline mandates a backup job + restore drill before a guest is considered done. |
 
-## Open questions (require owner decision before acceptance)
+## Open questions
+
+> **Acceptance note (2026-12-25):** Q1 is resolved (YouGile = Journey of Life
+> spoke, §3). Q2–Q4 are **implementation-time** items tracked as separate change
+> classes (guest rename, VMID ratification, template replacement) and do **not**
+> block acceptance.
 
 | # | Question | Blocks |
 | --- | --- | --- |

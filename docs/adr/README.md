@@ -21,7 +21,7 @@ Format and conventions are defined in [ADR-0001](0001-record-architecture-decisi
 | [0010](0010-central-evidence-home.md) | Central cross-project evidence home | Accepted | 2026-12-21 | 2027-06-21 |
 | [0011](0011-tenant-iac-separation.md) | Tenant IaC separation — where Terraform roots and per-tenant state live | Accepted | 2026-12-22 | 2027-12-22 |
 | [0012](0012-rb5009-ownership.md) | System-of-record ownership for the shared MikroTik RB5009 inter-VLAN router | Accepted | 2026-12-23 | 2027-12-23 |
-| [0013](0013-declarative-provisioning-yougile-pilot.md) | Declarative provisioning model and YouGile-as-pilot ordering | Proposed | 2026-12-25 | 2027-12-25 |
+| [0013](0013-declarative-provisioning-yougile-pilot.md) | Declarative provisioning model and YouGile-as-pilot ordering | Accepted | 2026-12-25 | 2027-12-25 |
 
 ## Status values
 

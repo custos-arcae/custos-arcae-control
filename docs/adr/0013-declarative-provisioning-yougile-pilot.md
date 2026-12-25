@@ -63,6 +63,14 @@ Custos infrastructure. Consequences:
 - **Implementation authority sits in the owning project's system of record**, not
   the hub. The hub holds only this decision and shared conventions (TLS, static
   IP from IPAM, secret-injection-by-name), per ADR-0002/ADR-0005.
+- **Owning spoke (owner direction 2026-12-25): Journey of Life**
+  (`journeyoflife-org/jol-infrastructure`) — the active system of record for
+  hv02 today; `custos-arcae-control-journey-of-life` is an empty scaffold and
+  not a valid implementation target. Consequence: VM 316 backs up to the
+  existing `jol-hv02` namespace via `jol-pbs01`, so **no new PBS namespace,
+  storage, user or token is required** for it. *Contingency:* if YouGile is the
+  estate-wide PM board rather than JoL's own, this recreates the ADR-0004/0005
+  inversion and ownership moves to a populated Custos spoke.
 - **The current `ca-lab` naming and backup namespace are inconsistent with this
   classification** and must be reconciled (see Consequences and Open questions):
   `lt-vilnius-01-ca-lab-yougile01` carries the `ca` owner token, and 316 was
@@ -124,8 +132,8 @@ the model and the classification only.
 ### Neutral
 - Does not change SCOPE.md; it relies on the existing runtime-workload exclusion
   to place implementation in the spoke.
-- Does not decide *which* spoke owns YouGile (see Open questions) — only that it
-  is spoke-owned, not central `ca-*`.
+- Resolves *which* spoke owns YouGile (Journey of Life, per §3), subject to the
+  estate-wide-scope contingency in Open question #1.
 
 ## Compliance mapping
 
@@ -140,7 +148,7 @@ the model and the classification only.
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| 1 | Which spoke owns YouGile (JoL today, since it runs on JoL-managed hv02, or a future custos spoke)? | §3 implementation target |
+| 1 | **RESOLVED (owner direction 2026-12-25):** owned by the **Journey of Life** spoke (`jol-infrastructure`) — evidence: `JOL-` ticket keys, JoL-managed hv02, template 9004 lineage, JoL Hermes consumer. **Revisit if** YouGile is the estate-wide PM tool (then a populated Custos spoke owns it, not JoL). | §3 implementation target |
 | 2 | Rename VM 316 and re-derive its backup namespace away from the `ca-`/`custos-lab` tokens? | §3, the merged `CHG-hv02-vzdump-coverage` namespace choice |
 | 3 | Ratify the VMID blocks (316 outside 300–313; prox01 1001–1018) before fleet build. | §4 |
 | 4 | Replace cross-tenant template 9004 for non-JoL guests. | §5 |

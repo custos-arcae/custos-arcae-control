@@ -21,6 +21,7 @@ custos-arcae-control/
 ├── README.md               ← you are here
 ├── SCOPE.md                ← what this repo owns and does not own
 ├── AGENTS.md               ← review rules, required evidence, hard stops
+├── QODER.md                ← AI-agent behaviour: four principles under SOC 2 / ISO 27001 / GDPR
 ├── CHANGELOG.md            ← operator-visible change history
 ├── .github/
 │   ├── CODEOWNERS          ← required reviewers per path (production is gated)

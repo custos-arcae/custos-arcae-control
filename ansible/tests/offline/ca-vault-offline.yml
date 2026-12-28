@@ -1,0 +1,31 @@
+# ansible/tests/offline/ca-vault-offline.yml
+#
+# CI-safe playbook that runs the proxmox_ve role end to end WITHOUT contacting a
+# Proxmox node or guest. Mirrors switch-offline.yml.
+#
+# How it stays offline:
+#   * The fixture inventory sets proxmox_ve_offline=true and
+#     ansible_connection=local.
+#   * In offline mode the role makes no community.proxmox calls
+#     (tasks/main.yml guards every API task on `proxmox_ve_apply`).
+#   * No apply gate is set, so mutation is unreachable; the role asserts offline
+#     is never combined with apply.
+#
+# Validates: the guest contract assert, the offline/apply mutual-exclusion
+# assert, the cloud-init user-data render, and the payload assert (agent package,
+# vault.hcl + systemd override present, no secret material).
+#
+# Run from the ansible/ directory:
+#   ansible-playbook -i tests/offline/ca-vault-inventory.yml tests/offline/ca-vault-offline.yml
+
+---
+- name: Offline fixture run of the proxmox_ve role
+  hosts: proxmox_nodes
+  gather_facts: false
+  become: false
+  strategy: ansible.builtin.linear
+  any_errors_fatal: true
+  serial: 1
+
+  roles:
+    - role: proxmox_ve

@@ -1,0 +1,48 @@
+# ansible/roles/proxmox_ve/defaults/main.yml
+#
+# Safe defaults for the Proxmox VE guest-provisioning role. Nothing here
+# mutates a node or creates a guest: the create/start path is gated OFF and
+# every site value (VMID, address, storage, hypervisor, credential reference
+# NAMES) is supplied in inventory, never here (AGENTS §3). No credential VALUE
+# is ever declared in this role — only references (AGENTS §1.1).
+
+---
+# --- Role identity -----------------------------------------------------------
+proxmox_ve_role_version: "0.1.0"
+
+# --- Offline testing seam ----------------------------------------------------
+# When true the role makes NO Proxmox API calls and NO guest connection. It
+# renders the cloud-init user-data, asserts the guest contract and the write-
+# file payload, and stops. Used by the CI harness (ansible/tests/offline/).
+# Mutually exclusive with the apply gate (asserted in tasks/main.yml).
+proxmox_ve_offline: false
+
+# --- Execution gates (all OFF by default) ------------------------------------
+# Master mutation switch. When false the role only renders + reports the
+# intended guest; it never calls community.proxmox.proxmox against a node.
+proxmox_ve_apply: false
+
+# Creating/booting a production guest on prox01 is DISABLED in this phase, same
+# posture as every other production path (AGENTS §5.1). Enabling still requires
+# an approved change plan, CODEOWNERS enforcement and a booked window.
+custos_production_change_enabled: false
+
+# --- Proxmox API authentication (references only, never values) --------------
+# Token identifier and the Vault/env reference that yields the secret. The
+# secret VALUE is resolved at runtime from the secret store, never stored in
+# Git. proxmox_ve_api_token_id is the reference NAME the operator confirms.
+proxmox_ve_api_host: "{{ management.proxmox_uri | default('') | regex_replace('^https?://', '') | regex_replace(':.*$', '') }}"
+proxmox_ve_api_port: 8006
+proxmox_ve_api_user: ""
+proxmox_ve_api_token_id: ""              # TODO(virtualisation-owners): exact token reference name
+proxmox_ve_api_token_secret_var: CUSTOS_PVE_API_TOKEN   # env-var / Vault key NAME only
+
+# --- Guest definition (shape; real values from inventory) --------------------
+# A single guest dict consumed by the role. Populated in
+# inventories/production/lt-vilnius-01/host_vars/prox01.yml (ADR-0006(b):
+# prox01 hosts the interim ca-* control plane).
+proxmox_ve_guest: {}
+
+# --- Audit -------------------------------------------------------------------
+proxmox_ve_audit_event_source: "{{ custos_audit_event_source | default('custos-arcae-control') }}"
+proxmox_ve_audit_log_path: "{{ custos_audit_log_path | default('/var/log/custos-arcae/audit.jsonl') }}"

@@ -1,0 +1,8 @@
+# ansible/roles/proxmox_ve/handlers/main.yml
+#
+# The apply path currently has no implicit service restarts inside the guest:
+# cloud-init owns first-boot enablement of qemu-guest-agent and vault. A reboot
+# (if ever needed) must be gated by a change plan, never a silent handler. Kept
+# empty-but-present so the role layout matches the house standard and a future
+# handler has an obvious home.
+---

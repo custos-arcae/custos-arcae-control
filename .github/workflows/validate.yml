@@ -318,6 +318,23 @@ jobs:
           ansible-playbook -i tests/offline/router-validation-inventory.yml \
             tests/offline/router-validation-offline.yml
 
+      - name: Offline fixture run of proxmox_ve (no device contact)
+        # The proxmox_ve role's device-free logic (guest contract assert,
+        # offline/apply exclusion, cloud-init user-data render, write_files and
+        # no-secret payload assert, audit). CI runs exactly one hardcoded fixture
+        # pair per playbook, so this step is REQUIRED for the ca-vault fixture to
+        # execute at all - a fixture under tests/offline/ is otherwise silently
+        # ignored. Needs community.proxmox installed via requirements.yml
+        # (==2.1.0) so the FQCN resolves even for the skipped apply tasks.
+        env:
+          ANSIBLE_BECOME_ASK_PASS: "False"
+        run: |
+          set -euo pipefail
+          ansible-playbook -i tests/offline/ca-vault-inventory.yml \
+            tests/offline/ca-vault-offline.yml --syntax-check
+          ansible-playbook -i tests/offline/ca-vault-inventory.yml \
+            tests/offline/ca-vault-offline.yml
+
       # Playbook-level regression tests. These drive the REAL operator entry
       # point (playbooks/baseline-hosts.yml) and the firmware catalogue verifier
       # against offline fixtures. They need ansible-playbook on PATH, so they

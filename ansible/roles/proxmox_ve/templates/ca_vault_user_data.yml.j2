@@ -1,0 +1,50 @@
+# ansible/roles/proxmox_ve/templates/ca_vault_user_data.yml.j2
+#
+# Cloud-init user-data for a provisioned Proxmox guest. Renders:
+#   * qemu-guest-agent installed AT provisioning time (no template bake-in),
+#   * vault.hcl and the systemd override delivered via write_files,
+#   * first-boot enablement of the agent (and daemon-reload for the drop-in).
+#
+# NO secret value is rendered here. Vault unseal keys, root tokens and API
+# tokens are never part of provisioning; they are created by `vault operator
+# init` in an offline, human-only session (AGENTS §1.1). This file carries only
+# non-secret configuration: storage path, listener bind address, env references.
+#
+# The rendered text is asserted in tasks/main.yml (offline) for presence of the
+# agent package, the two Vault paths and the listener address, and for the
+# ABSENCE of secret-bearing keys.
+#cloud-config
+package_update: true
+packages:
+  - qemu-guest-agent
+
+write_files:
+  - path: /etc/vault.d/vault.hcl
+    owner: root:root
+    permissions: '0640'
+    content: |
+      storage "file" {
+        path = "/opt/vault/data"
+      }
+
+      listener "tcp" {
+        address     = "{{ proxmox_ve_guest.vault_listener_address }}"
+        tls_disable = "true"
+      }
+
+      api_addr     = "{{ proxmox_ve_guest.vault_api_addr | default('http://' ~ proxmox_ve_guest.vault_listener_address) }}"
+      cluster_addr = "{{ proxmox_ve_guest.vault_cluster_addr | default('http://' ~ proxmox_ve_guest.vault_listener_address | regex_replace(':[0-9]+$', ':8201')) }}"
+      disable_mlock = "true"
+      ui = "true"
+
+  - path: /etc/systemd/system/vault.service.d/10-prox01.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      [Service]
+      Environment="VAULT_CONFIG_FILE=/etc/vault.d/vault.hcl"
+      Environment="VAULT_ADDR={{ proxmox_ve_guest.vault_self_addr | default('http://127.0.0.1:8200') }}"
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl enable --now qemu-guest-agent.service

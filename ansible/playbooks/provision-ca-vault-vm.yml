@@ -1,0 +1,85 @@
+# ansible/playbooks/provision-ca-vault-vm.yml
+#
+# Operator entry point for provisioning the ca-vault control-plane guest on
+# prox01 (change class: proxmox-ve). Applies the proxmox_ve role to the
+# `proxmox_nodes` group.
+#
+# Runbook: docs/runbooks/provision-ca-vault.md — read before executing.
+# Change plan: required for production (AGENTS §6); a matching filename is a
+# necessary check only, never authorization to execute.
+#
+# Safety: gather_facts is false and the controller-side preflight asserts run
+# BEFORE any Proxmox API connection, so an unauthorized or malformed run never
+# opens a session to a control-plane node. Guest mutation is additionally gated
+# by proxmox_ve_apply and, for production, custos_production_change_enabled.
+#
+# Usage:
+#   # Offline/CI logic is exercised by tests/offline/ca-vault-offline.yml, not here.
+#   # Production (DISABLED this phase; gated; human-executed):
+#   ansible-playbook -i ../inventories/production/lt-vilnius-01/hosts.yml \
+#     playbooks/provision-ca-vault-vm.yml --limit prox01 \
+#     -e proxmox_ve_apply=true \
+#     -e custos_production_change_enabled=true \
+#     -e custos_change_plan=docs/change-plans/YYYYMMDD-<slug>.md
+
+---
+- name: Provision the ca-vault control-plane guest
+  hosts: proxmox_nodes
+  gather_facts: false
+  become: false
+  strategy: ansible.builtin.linear
+  any_errors_fatal: true
+  serial: 1
+
+  vars:
+    # Production guest change is DISABLED during the read-only pilot phase.
+    custos_production_change_enabled: false
+
+  pre_tasks:
+    - name: Assert ca-vault inventory contract
+      ansible.builtin.assert:
+        that:
+          - custos_environment is defined
+          - custos_environment in ['lab', 'production']
+          - proxmox_ve_guest is defined
+          - proxmox_ve_guest.vmid is defined
+          - proxmox_ve_guest.name is defined
+          - proxmox_ve_guest.ipconfig0 is defined
+        fail_msg: >-
+          ca-vault inventory contract violated on {{ inventory_hostname }}.
+          Required: custos_environment, proxmox_ve_guest.{vmid,name,ipconfig0}.
+        quiet: true
+      delegate_to: localhost
+
+    - name: Refuse production guest change without the gate
+      ansible.builtin.assert:
+        that:
+          - custos_production_change_enabled | bool
+        fail_msg: >-
+          Production guest creation is DISABLED in this phase. Enabling requires
+          an authorized administrator, an approved change plan and a booked
+          window (AGENTS §5.1).
+        quiet: true
+      when:
+        - custos_environment == 'production'
+        - proxmox_ve_apply | default(false) | bool
+      delegate_to: localhost
+
+    - name: Refuse production apply without a change plan
+      ansible.builtin.assert:
+        that:
+          - custos_change_plan is defined
+          - custos_change_plan | length > 0
+          - custos_change_plan is match('^docs/change-plans/\d{8}-.+\.md$')
+        fail_msg: >-
+          Production apply requires
+          -e custos_change_plan=docs/change-plans/YYYYMMDD-<slug>.md. The pattern
+          is a necessary check only; approval is enforced by CODEOWNERS (AGENTS §6).
+        quiet: true
+      when:
+        - custos_environment == 'production'
+        - proxmox_ve_apply | default(false) | bool
+      delegate_to: localhost
+
+  roles:
+    - role: proxmox_ve

@@ -1,6 +1,9 @@
 # ADR-0008: Single-operator interim governance (bounded owner admin-bypass merge)
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0015](0015-standing-non-author-reviewer.md) (2026-12-28) — the
+  admin-bypass authorisation granted here is withdrawn; merges now require a standing non-author
+  reviewer and merger. Body retained verbatim below for the decision record (README convention:
+  only the Status line of an accepted ADR is edited).
 - **Re-adopted:** 2026-12-19 — the owner's standing intent is to operate **solo and
   disconnected from GoodWay4You for ~100 days (to 2027-03-29)**. An earlier same-day
   supersede was recorded against a mis-pasted instruction that contradicted that intent;

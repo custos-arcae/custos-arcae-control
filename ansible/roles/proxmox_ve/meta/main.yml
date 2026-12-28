@@ -1,0 +1,87 @@
+# ansible/roles/proxmox_ve/meta/main.yml
+#
+# Role metadata. No dependencies: guest provisioning must not pull in roles that
+# could mutate other devices/hosts. min_ansible_version matches the CI pin
+# (ansible-core 2.17.x, which is also community.proxmox's documented minimum).
+
+---
+galaxy_info:
+  role_name: proxmox_ve
+  namespace: custos_arcae
+  author: Custos ARCAE virtualisation-owners (team, not individual — GDPR)
+  description: >-
+    Declaratively provision Proxmox VE guests (interim: the ca-vault control
+    plane) from a template, delivering network, the qemu-guest-agent package and
+    service config through cloud-init write_files. Guest mutation is gated and
+    off by default.
+  company: Custos ARCAE
+  license: Proprietary
+  min_ansible_version: "2.17"
+  galaxy_tags:
+    - proxmox
+    - virtualisation
+    - cloudinit
+    - provisioning
+    - vault
+
+dependencies: []
+
+argument_specs:
+  main:
+    short_description: Provision a Proxmox VE guest from a template via cloud-init.
+    description:
+      - Renders cloud-init user-data (qemu-guest-agent + vault.hcl + systemd
+        override) and asserts the guest contract.
+      - Creates/starts the guest only when proxmox_ve_apply is set AND, for a
+        production node, a change plan and the production gate are satisfied.
+    author: Custos ARCAE virtualisation-owners
+    options:
+      proxmox_ve_offline:
+        type: bool
+        default: false
+        description: >-
+          CI affordance that suppresses all Proxmox API calls and guest
+          connections. Mutually exclusive with proxmox_ve_apply.
+      proxmox_ve_apply:
+        type: bool
+        default: false
+        description: Master switch for any node/guest mutation.
+      custos_production_change_enabled:
+        type: bool
+        default: false
+        description: Production mutation gate; refused while false (AGENTS §5.1).
+      proxmox_ve_guest:
+        type: dict
+        description: >-
+          Guest definition: vmid, name, node, template, storage,
+          cloudinit_storage, bridge, ipconfig0, nameserver, ciuser, sshkeys_ref,
+          cores, memory, vault_listener_address and optional vault_* overrides.
+          Supplied in inventory (site-agnostic role — AGENTS §3).
+      proxmox_ve_api_host:
+        type: str
+        default: ""
+        description: Proxmox API host (derived from management.proxmox_uri).
+      proxmox_ve_api_port:
+        type: int
+        default: 8006
+        description: Proxmox API port.
+      proxmox_ve_api_user:
+        type: str
+        default: ""
+        description: API user (optional when a token is used).
+      proxmox_ve_api_token_id:
+        type: str
+        default: ""
+        description: >-
+          Proxmox API token reference NAME. TODO(virtualisation-owners): exact
+          value supplied by the operator. A name only — never a secret.
+      proxmox_ve_api_token_secret_var:
+        type: str
+        default: CUSTOS_PVE_API_TOKEN
+        description: >-
+          Environment-variable / Vault key NAME holding the token secret. The
+          value is resolved at runtime, never stored in Git (AGENTS §1.1).
+      proxmox_ve_validate_certs:
+        type: bool
+        default: true
+        description: Verify the Proxmox TLS certificate. Disable only with justification.

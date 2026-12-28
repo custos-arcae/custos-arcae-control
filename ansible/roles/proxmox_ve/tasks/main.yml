@@ -1,0 +1,175 @@
+# ansible/roles/proxmox_ve/tasks/main.yml
+#
+# Declaratively provision a Proxmox VE guest (this iteration: the ca-vault
+# control-plane VM). Order:
+#   1. LOCAL contract + gate asserts (no node touched).
+#   2. Render the cloud-init user-data that installs qemu-guest-agent and
+#      delivers vault.hcl + the systemd override via write_files.
+#   3. Offline: assert on the rendered payload and STOP (CI exercises 1-2
+#      device-free; no Proxmox API call, no guest connection).
+#   4. Online + apply ONLY: clone template, attach cloudinit drive with static
+#      IP + cicustom user-data, boot. Gated off by default and refused for
+#      production without a change plan (AGENTS §1.3 / §5.1).
+#
+# Design note: everything the guest needs on first boot (network, agent package,
+# Vault config files) is delivered through cloud-init, so the role never needs
+# `qm fileput` (which does not exist for qm) and never needs the guest agent
+# pre-baked into the template. The agent is installed AT provisioning time, over
+# the guest's own cloud-init network. See docs/runbooks/provision-ca-vault.md.
+
+---
+# ---------------------------------------------------------------------------
+# 1. Contract + gate asserts (local, node-free)
+# ---------------------------------------------------------------------------
+- name: Assert guest provisioning contract
+  ansible.builtin.assert:
+    that:
+      - proxmox_ve_guest.vmid is defined
+      - proxmox_ve_guest.name is defined and proxmox_ve_guest.name | length > 0
+      - proxmox_ve_guest.node is defined
+      - proxmox_ve_guest.template is defined
+      - proxmox_ve_guest.storage is defined
+      - proxmox_ve_guest.cloudinit_storage is defined
+      - proxmox_ve_guest.ipconfig0 is defined and 'ip=' in proxmox_ve_guest.ipconfig0
+      - proxmox_ve_guest.nameserver is defined
+      - proxmox_ve_guest.vault_listener_address is defined
+    fail_msg: >-
+      proxmox_ve_guest contract violated on {{ inventory_hostname }}. Required:
+      vmid, name, node, template, storage, cloudinit_storage, ipconfig0 (with
+      ip=), nameserver, vault_listener_address. Site values belong in inventory,
+      not the role (AGENTS §3).
+    quiet: true
+
+- name: Assert offline mode is never combined with an apply gate
+  ansible.builtin.assert:
+    that:
+      - not (proxmox_ve_apply | bool)
+    fail_msg: >-
+      proxmox_ve_offline=true is a CI affordance that makes no Proxmox API
+      calls. It must never be combined with proxmox_ve_apply.
+    quiet: true
+  when: proxmox_ve_offline | bool
+
+- name: Assert apply prerequisites
+  ansible.builtin.assert:
+    that:
+      - not (proxmox_ve_offline | bool)
+      - proxmox_ve_api_token_id | length > 0
+    fail_msg: >-
+      Applying guest provisioning requires a resolved Proxmox API token
+      reference (proxmox_ve_api_token_id) and must not run in offline mode.
+      Credential VALUES come from the secret store at runtime, never from Git.
+    quiet: true
+  when: proxmox_ve_apply | bool
+
+- name: Refuse production guest change during the pilot phase
+  ansible.builtin.assert:
+    that:
+      - custos_production_change_enabled | bool
+    fail_msg: >-
+      Production guest creation on a control-plane node is DISABLED in this
+      phase. Enabling requires an authorized administrator (branch protection,
+      CODEOWNERS), an approved change plan, and a booked window (AGENTS §5.1).
+    quiet: true
+  when:
+    - proxmox_ve_apply | bool
+    - custos_environment | default('lab') == 'production'
+    - custos_production_gate_required | default(true) | bool
+
+# ---------------------------------------------------------------------------
+# 2. Render cloud-init user-data (device-free; used by offline assert + apply)
+# ---------------------------------------------------------------------------
+- name: Render ca-vault cloud-init user-data
+  ansible.builtin.set_fact:
+    proxmox_ve_user_data: "{{ lookup('template', 'ca_vault_user_data.yml.j2') }}"
+
+- name: Assert rendered user-data installs the guest agent and drops Vault files
+  ansible.builtin.assert:
+    that:
+      - "'qemu-guest-agent' in proxmox_ve_user_data"
+      - "'/etc/vault.d/vault.hcl' in proxmox_ve_user_data"
+      - "'/etc/systemd/system/vault.service.d/' in proxmox_ve_user_data"
+      - proxmox_ve_guest.vault_listener_address in proxmox_ve_user_data
+      - "'api_key' not in proxmox_ve_user_data"   # guard: no secret material in user-data
+    fail_msg: >-
+      Rendered user-data is missing a required provisioning element or appears to
+      carry secret material. qemu-guest-agent, /etc/vault.d/vault.hcl, the vault
+      systemd override and the listener address must all be present; no secret
+      value may appear (AGENTS §1.1).
+    quiet: true
+
+# ---------------------------------------------------------------------------
+# 3/4. Online + apply ONLY: create the guest from template via cloud-init
+# ---------------------------------------------------------------------------
+- name: Push cloud-init user-data to the Proxmox node snippets path
+  ansible.builtin.copy:
+    content: "{{ proxmox_ve_user_data }}"
+    dest: "/var/lib/vz/snippets/{{ proxmox_ve_guest.name }}-user-data.yml"
+    mode: "0600"
+  delegate_to: "{{ proxmox_ve_guest.node }}"
+  become: true
+  when: proxmox_ve_apply | bool
+
+- name: Clone the template to create the guest
+  community.proxmox.proxmox:
+    api_host: "{{ proxmox_ve_api_host }}"
+    api_port: "{{ proxmox_ve_api_port }}"
+    api_user: "{{ proxmox_ve_api_user or omit }}"
+    api_token_id: "{{ proxmox_ve_api_token_id }}"
+    api_token_secret: "{{ lookup('env', proxmox_ve_api_token_secret_var) | default(omit, true) }}"
+    validate_certs: "{{ proxmox_ve_validate_certs | default(true) }}"
+    node: "{{ proxmox_ve_guest.node }}"
+    vmid: "{{ proxmox_ve_guest.vmid }}"
+    template: "{{ proxmox_ve_guest.template }}"
+    name: "{{ proxmox_ve_guest.name }}"
+    storage: "{{ proxmox_ve_guest.storage }}"
+    full: true
+    state: present
+  register: proxmox_ve_created
+  when: proxmox_ve_apply | bool
+
+- name: Attach cloudinit drive, static network and user-data to the guest
+  community.proxmox.proxmox:
+    api_host: "{{ proxmox_ve_api_host }}"
+    api_port: "{{ proxmox_ve_api_port }}"
+    api_user: "{{ proxmox_ve_api_user or omit }}"
+    api_token_id: "{{ proxmox_ve_api_token_id }}"
+    api_token_secret: "{{ lookup('env', proxmox_ve_api_token_secret_var) | default(omit, true) }}"
+    validate_certs: "{{ proxmox_ve_validate_certs | default(true) }}"
+    node: "{{ proxmox_ve_guest.node }}"
+    vmid: "{{ proxmox_ve_guest.vmid }}"
+    state: present
+    update: true
+    ipconfig0: "{{ proxmox_ve_guest.ipconfig0 }}"
+    nameserver: "{{ proxmox_ve_guest.nameserver }}"
+    cicustom: "user={{ proxmox_ve_guest.name }}-user-data.yml"
+  when: proxmox_ve_apply | bool
+
+- name: Boot the guest
+  community.proxmox.proxmox:
+    api_host: "{{ proxmox_ve_api_host }}"
+    api_port: "{{ proxmox_ve_api_port }}"
+    api_user: "{{ proxmox_ve_api_user or omit }}"
+    api_token_id: "{{ proxmox_ve_api_token_id }}"
+    api_token_secret: "{{ lookup('env', proxmox_ve_api_token_secret_var) | default(omit, true) }}"
+    validate_certs: "{{ proxmox_ve_validate_certs | default(true) }}"
+    node: "{{ proxmox_ve_guest.node }}"
+    vmid: "{{ proxmox_ve_guest.vmid }}"
+    state: started
+  when: proxmox_ve_apply | bool
+
+- name: Emit a provisioning audit event
+  ansible.builtin.lineinfile:
+    path: "{{ proxmox_ve_audit_log_path }}"
+    line: "{{ {
+      'event': 'proxmox_ve.guest.provision',
+      'source': proxmox_ve_audit_event_source,
+      'guest': proxmox_ve_guest.name,
+      'vmid': proxmox_ve_guest.vmid,
+      'applied': proxmox_ve_apply | bool,
+      'offline': proxmox_ve_offline | bool
+    } | to_json }}"
+    create: true
+    mode: "0640"
+  delegate_to: localhost
+  become: false

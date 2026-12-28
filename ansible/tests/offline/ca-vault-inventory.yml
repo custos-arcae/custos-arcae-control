@@ -1,0 +1,45 @@
+# Offline fixture inventory for CI (proxmox_ve / ca-vault).
+#
+# Exercises the proxmox_ve role's LOCAL logic (contract assert, offline/apply
+# mutual-exclusion assert, cloud-init user-data render + payload assert, audit
+# event) WITHOUT contacting any Proxmox node or guest. The host uses
+# ansible_connection=local and the role runs with proxmox_ve_offline=true, which
+# suppresses every community.proxmox API call (tasks/main.yml).
+#
+# TEST FIXTURE ONLY — never used against lab or production; contains no
+# credentials. Addresses are RFC 5737 documentation ranges (192.0.2.0/24,
+# 198.51.100.0/24).
+
+---
+all:
+  vars:
+    custos_environment: lab
+    custos_site: ci-offline
+    proxmox_ve_offline: true
+    proxmox_ve_apply: false
+    proxmox_ve_api_token_id: ci-offline-token-ref
+    proxmox_ve_audit_log_path: "/tmp/custos-ci-ca-vault-offline-audit.jsonl"
+    proxmox_ve_guest:
+      vmid: 400
+      name: ci-offline-ca-vault
+      node: ci-offline-pve-01
+      template: tpl-ubuntu2404
+      storage: vmdata
+      cloudinit_storage: local
+      bridge: vmbr0
+      ipconfig0: "ip=198.51.100.40/24,gw=198.51.100.1"
+      nameserver: "198.51.100.1"
+      ciuser: ci-admin
+      cores: 2
+      memory: 2048
+      vault_listener_address: "198.51.100.40:8200"
+
+  children:
+    proxmox_nodes:
+      hosts:
+        ci-offline-pve-01.test:
+          ansible_connection: local
+          ansible_host: 127.0.0.1
+          asset_id: CI-OFFLINE-PVE-0001
+          management:
+            proxmox_uri: "https://192.0.2.11:8006"

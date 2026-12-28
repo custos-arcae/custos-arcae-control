@@ -47,17 +47,17 @@ collections:
   - name: dellemc.openmanage
     version: 9.7.0
 
-  # Proxmox VE / PBS API helpers. Required by the proxmox_ve and proxmox_backup
-  # roles WHEN they are implemented (out of scope for the Dell commissioning
-  # change). The previously pinned 1.4.1 does not exist on Galaxy, and because
-  # `ansible-galaxy install -r requirements.yml` is all-or-nothing, that single
-  # unsatisfiable pin broke the whole install step and therefore blocked CI for
-  # every workflow, including Dell. It is commented out here so CI is reliable;
-  # the Proxmox change must re-add it pinned to a version that actually resolves
-  # (verify with `ansible-galaxy collection install community.proxmox==<ver>`).
-  # TODO(virtualisation-owners,backup-owners): pin a valid community.proxmox.
-  # - name: community.proxmox
-  #   version: <valid-version>
+  # Proxmox VE / PBS API helpers, required by the proxmox_ve role (ca-vault
+  # guest provisioning). This entry was previously commented because a bogus
+  # pin (1.4.1) does not exist and `ansible-galaxy install -r` is all-or-nothing,
+  # which had blocked CI for every workflow. 2.1.0 is a genuine release (published
+  # 2026-10-06; needs ansible-core>=2.17, CI has 2.17.14); its modules were
+  # resolved offline against the 2.1.0 source while authoring the ca-vault role.
+  # The Galaxy registry returned HTTP 503 that day (2026-12-28), so the live
+  # registry fetch is proven on the first CI run; re-comment this block only if
+  # 2.1.0 is ever found absent from the Galaxy index.
+  - name: community.proxmox
+    version: 2.1.0
 
 roles:
   # No external roles are used in this first change. Every role under

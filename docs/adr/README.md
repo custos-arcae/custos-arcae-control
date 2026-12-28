@@ -24,6 +24,7 @@ Format and conventions are defined in [ADR-0001](0001-record-architecture-decisi
 | [0013](0013-declarative-provisioning-yougile-pilot.md) | Declarative provisioning model and YouGile-as-pilot ordering | Accepted | 2026-12-25 | 2027-12-25 |
 | [0014](0014-lift-terraform-deferral-tenant-roots.md) | Lift the Terraform deferral — begin per-tenant Proxmox roots during the interim | Accepted | 2026-12-28 | 2027-12-28 |
 | [0015](0015-standing-non-author-reviewer.md) | Standing non-author reviewer — withdraw the ADR-0008 admin bypass | Accepted | 2026-12-28 | 2027-06-28 |
+| [0016](0016-self-hosted-forge-governance-gate.md) | Move governance gating to a self-hosted forge on `prox01` | Proposed | 2026-12-29 | 2027-06-29 |
 
 ## Status values
 

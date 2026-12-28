@@ -164,6 +164,11 @@ production-affecting paths; no secrets (§1.1); no invented hostnames/asset IDs/
   an audit *behaviour*, not a machine guarantee — stated plainly rather than concealed.
 
 ### Neutral
+- **Non-retroactivity.** Hub PR #61 (ADR-0014, merged 2026-12-28T21:34:18Z as `6af41d15`) was
+  merged under ADR-0008, which was still `Accepted` on `main` at that instant, owner-directed, and
+  carried a dated bypass record (`issuecomment-8164988475`) posted before the merge. This ADR is
+  **prospective only**: it does not invalidate #61, ADR-0014, or any earlier bypass merge, and none
+  is to be reopened. It fixes the point at which that authorisation ended.
 - The three spoke scaffold PRs (each `REVIEW_REQUIRED` / `BLOCKED`, CI green) become the first work
   handled under this model: approved and merged by the standing reviewer, not by the author.
 - ADR-0014's title phrase *"during the interim"* referred to the pre-launch phase; its lift of the

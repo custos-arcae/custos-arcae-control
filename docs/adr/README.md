@@ -16,13 +16,14 @@ Format and conventions are defined in [ADR-0001](0001-record-architecture-decisi
 | [0005](0005-layered-ownership-map.md) | Layered ownership map and system-of-record boundaries | Accepted | 2026-11-29 | 2027-11-29 |
 | [0006](0006-ca-host-split-placement.md) | ca-* control-plane host-split placement | Accepted | 2026-12-17 | 2027-06-17 |
 | [0007](0007-repository-visibility-classification.md) | Repository visibility classification | Accepted | 2026-12-19 | 2027-06-19 |
-| [0008](0008-single-operator-interim-governance.md) | Single-operator interim governance (bounded owner admin-bypass merge) | Accepted | 2026-12-19 | 2027-03-29 |
+| [0008](0008-single-operator-interim-governance.md) | Single-operator interim governance (bounded owner admin-bypass merge) | Superseded by 0015 | 2026-12-19 | 2027-03-29 |
 | [0009](0009-evidence-tamper-evidence-posture.md) | Evidence tamper-evidence posture (sole-operator window) | Accepted | 2026-12-21 | 2027-06-21 |
 | [0010](0010-central-evidence-home.md) | Central cross-project evidence home | Accepted | 2026-12-21 | 2027-06-21 |
 | [0011](0011-tenant-iac-separation.md) | Tenant IaC separation — where Terraform roots and per-tenant state live | Accepted | 2026-12-22 | 2027-12-22 |
 | [0012](0012-rb5009-ownership.md) | System-of-record ownership for the shared MikroTik RB5009 inter-VLAN router | Accepted | 2026-12-23 | 2027-12-23 |
 | [0013](0013-declarative-provisioning-yougile-pilot.md) | Declarative provisioning model and YouGile-as-pilot ordering | Accepted | 2026-12-25 | 2027-12-25 |
 | [0014](0014-lift-terraform-deferral-tenant-roots.md) | Lift the Terraform deferral — begin per-tenant Proxmox roots during the interim | Accepted | 2026-12-28 | 2027-12-28 |
+| [0015](0015-standing-non-author-reviewer.md) | Standing non-author reviewer — withdraw the ADR-0008 admin bypass | Accepted | 2026-12-28 | 2027-06-28 |
 
 ## Status values
 

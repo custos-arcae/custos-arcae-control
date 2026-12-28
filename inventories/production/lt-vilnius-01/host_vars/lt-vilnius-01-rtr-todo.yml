@@ -1,0 +1,31 @@
+---
+# Changes require: docs/change-plans/20261223-router-baseline-apply.md (Draft)
+#
+# SCAFFOLD ONLY — NOT actionable. Filename equals the inventory hostname
+# (lt-vilnius-01-rtr-todo) to preserve the ADR-0003 invariant while it is a
+# placeholder. network-owners MUST (1) replace the hostname + this filename with
+# the real ADR-0003 name, (2) fill the real asset_id, and (3) confirm the §5
+# prerequisites (RouterOS lab-validation ADR-0012 open Q2; credential-export
+# hygiene open Q3) before any baseline-router.yml run against this host.
+#
+# Nothing here is invented (AGENTS §1.5): unknown identity is left empty/TODO.
+# Credentials are env-var / Vault reference NAMES only, never values (AGENTS §1.1).
+
+# Hardware identity — supplied by network-owners at apply time (never invented).
+asset_id: ""    # TODO(network-owners): assign real RB5009 asset_id (ADR-0012 open Q3)
+custos_site: lt-vilnius-01
+
+# Device management endpoint — left unset (no IP invented). ADR-0004 records the
+# router as gateway 10.10.10.1; network-owners must confirm the actual management
+# address before populating this.
+router_management:
+  address: ""    # TODO(network-owners): confirm real management address
+  # Credential env-var / Vault NAMES only; resolved at run time, never stored here.
+  user_var: CUSTOS_ROUTER_USER
+  password_var: CUSTOS_ROUTER_PASS  # pragma: allowlist secret (env-var NAME, not a value; requires CODEOWNER approval)
+
+# Desired L3 model — empty scaffolds; real routing/NAT/firewall values are a site
+# decision captured under the apply plan, not invented here.
+router_baseline_routed_interfaces: []    # TODO(network-owners): list of {vlan, name, address}
+router_baseline_nat: []                  # TODO(network-owners): list of {name, action}
+router_baseline_firewall: []             # TODO(network-owners): list of {name, chain, action}

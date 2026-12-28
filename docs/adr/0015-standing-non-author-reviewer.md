@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Accepted (its acceptance is evidenced by the **non-author** approving review on its own PR; the author may not merge this PR) |
+| Status | Accepted (its acceptance is evidenced by the **non-author** approving review recorded on its own PR; under §2.2 the author may press merge once that approval exists) |
 | Date | 2026-12-28 |
 | Deciders | Repository owner (role: `@custos-arcae/platform-leads`); standing reviewer: a **non-author** member account of `@custos-arcae/security-reviewers` |
 | Applies to | Every protected `main` in the org: hub `custos-arcae-control` and spokes `custos-arcae-control-{journey-of-life,viavitae,jolarca-marketplace}` |
@@ -53,8 +53,8 @@ from repository data** and is deliberately not guessed here — it is recorded a
 ### 3. Terminology
 
 The phrase *"four eyes"* appears nowhere in this repository's law. The controls actually named
-are AGENTS **§1.4** (an author never merges their own PR) and **ISO 27001 A.5.3 / SOC 2 CC8.1**
-segregation of duties. This ADR changes who satisfies those, not what they require.
+are AGENTS **§1.4** (no self-merge — read authoritatively at §2.2 below) and **ISO 27001 A.5.3 /
+SOC 2 CC8.1** segregation of duties. This ADR changes who satisfies those, not what they require.
 
 ## Decision
 
@@ -77,8 +77,21 @@ request`), which is the property this decision now relies on rather than works a
 
 1. A PR to protected `main` requires **one approving review from a code-owner team member who is
    not the author**, plus all required checks green.
-2. **The reviewer performs the merge.** An approval from another account is not authorisation for
-   the author to press merge (AGENTS §1.4 is unchanged by any approval).
+2. **The reviewer approves; the author may then press merge.** The independent act this control
+   needs is the *approval*, which GitHub makes impossible to self-issue (§1). Once a PR reads
+   `APPROVED`, every required check is green and `mergeStateStatus=CLEAN`, the author's merge click
+   is a mechanical step rather than a bypass: no requirement is skipped, nothing the reviewer did not
+   see can land, and `dismiss_stale_reviews=true` returns the PR to `BLOCKED` on any later push.
+   - **This is an authoritative reading of AGENTS §1.4, taken through the §8 escalation route** — the
+     same route by which ADR-0008 authorised bypass merges while §1.4's text stayed untouched. §1.4's
+     blanket wording ("no merging your own PR") is **not** edited here; aligning it is a separate
+     change class, and until that lands §2.2 governs the conflict explicitly rather than by drift.
+   - Why not require the reviewer to merge: the estate has **one** eligible non-author account and
+     the author cannot operate its session (owner statement, 2026-12-28). Requiring approve **and**
+     merge doubles a dependency on an unreachable second environment without adding independence —
+     and it does not match practice: hub #56, #57, #58 and #61 were `merged_by=JourneyOfLife` after
+     his approval, with #59 (`merged_by=GoodWay4You`) the single reviewer-merged case.
+   - Still forbidden: merging **without** his approval, and merging via `--admin` (§2.3).
 3. `gh pr merge --admin` is **withdrawn as an authorised path**. Its use outside §4 below is a
    control failure: it must be recorded as an incident in the change record and reviewed.
 4. No CODEOWNERS entry, owning team, or required check may be removed to relieve a block. The
@@ -142,6 +155,7 @@ production-affecting paths; no secrets (§1.1); no invented hostnames/asset IDs/
 | C | **Standing non-author reviewer + restored machine gate + bounded break-glass (chosen)** | **Accepted** | Uses the reviewer relationship that already exists, makes the machine layer match the written law, and answers unavailability with a bounded rule instead of an open exception. |
 | D | Same as C but `enforce_admins=true` | **Rejected for now** | A hard lock: if the single reviewer is unreachable, nothing merges, including a security fix. Reconsider at review once a second eligible reviewer exists. |
 | E | Remove `GoodWay4You`, or reduce required reviews to 0 | **Rejected** | Violates AGENTS §1.2/§1.4 and destroys the control rather than bounding it. |
+| F | Require the reviewer to both approve **and** merge | **Rejected** (owner decision 2026-12-28) | Doubles the dependency on one account whose session the author cannot operate, while the independence the control buys is already delivered by the approval. Reconciled in §2.2. |
 
 ## Consequences
 
@@ -154,9 +168,10 @@ production-affecting paths; no secrets (§1.1); no invented hostnames/asset IDs/
 - A future employee inherits a working review pipeline rather than a bypass to dismantle.
 
 ### Negative
-- **Merge latency returns by design.** Every change now needs the non-author account to act; the
-  owner rejected per-item relaying as too slow in an earlier phase, and this ADR accepts that cost
-  deliberately as the price of segregation of duties.
+- **Merge latency returns by design.** Every change now needs a non-author approval before it can
+  land; the owner rejected per-item relaying as too slow in an earlier phase and accepts this cost
+  deliberately as the price of segregation of duties. §2.2 holds it to one round-trip (approve)
+  rather than two (approve, then merge).
 - **Single point of failure on one reviewer account.** If it is disabled, removed from a team, or
   loses access, merges block. §4 is the only relief; a second eligible non-author member on each
   owning team is the structural fix.
@@ -170,7 +185,8 @@ production-affecting paths; no secrets (§1.1); no invented hostnames/asset IDs/
   **prospective only**: it does not invalidate #61, ADR-0014, or any earlier bypass merge, and none
   is to be reopened. It fixes the point at which that authorisation ended.
 - The three spoke scaffold PRs (each `REVIEW_REQUIRED` / `BLOCKED`, CI green) become the first work
-  handled under this model: approved and merged by the standing reviewer, not by the author.
+  handled under this model: approved by the standing reviewer from his own environment, then merged
+  by the author once `APPROVED` + `CLEAN` (§2.2).
 - ADR-0014's title phrase *"during the interim"* referred to the pre-launch phase; its lift of the
   Terraform deferral is **unaffected** by superseding ADR-0008.
 - ADR-0009 (evidence posture "sole-operator window") still describes the same period and stays
@@ -182,8 +198,13 @@ The estate has **one human**. A non-author account supplies *process* independen
 identity must approve, an approval cannot be self-issued, stale approvals are dismissed, CI gates
 are machine-enforced, and evidence is retained. It does **not** supply *personnel* independence.
 Whether `GoodWay4You` is operated by a second human or is the owner's alternate identity changes
-the strength of this control materially, and **this ADR does not assert either**; it is recorded
-here as the open item for §Review. Until resolved, SOC 2 CC8.1 and ISO 27001 A.5.3 credit rests on
+the strength of this control materially. On 2026-12-28 the owner stated they do not have, never had,
+and cannot obtain that account's machine or session, while the account has itself merged hub PR #59
+(`merged_by=GoodWay4You`, 2026-12-27T14:11:39Z). That is evidence of **separate operation**, which
+this ADR records as the working premise — not as a proven fact, since the estate holds no attestation
+of who is behind the account. It is item 2 of §Review and must be confirmed there before any auditor
+is told that segregation of duties is met at the personnel level. Until resolved, SOC 2 CC8.1 and
+ISO 27001 A.5.3 credit rests on
 the compensating machine controls plus the break-glass register, and the residual risk is
 **explicitly accepted by the owner** — for the pre-launch phase, not without limit.
 

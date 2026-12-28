@@ -29,9 +29,17 @@ made private:
 | Open PR, zero approvals | `REVIEW_REQUIRED` | `reviewDecision=""`, mechanically mergeable |
 | Pending code-owner review requests | present | **cleared** |
 
-The GitHub Free plan offers branch protection **and** rulesets for **public** repositories only. On this
-plan, "private" and "gated" are mutually exclusive. The last row is the sharper half of the finding: the
-flip removed the *trigger* that notifies the reviewer, not merely the enforcement.
+The official plan matrix lists these as **public-repository** features on GitHub Free, available for
+private repositories only from the GitHub Team tier upward: protected branches, required pull request
+reviewers, multiple pull request reviewers, **team pull request reviewers**, **code owners**, scheduled
+reminders, and repository rulesets. This is not one missing setting — it is the whole mechanism
+`AGENTS.md` §5.1 and `ADR-0015` were written against. On this plan "private" and "gated" are mutually
+exclusive, and "private" additionally means `CODEOWNERS` becomes a file the platform no longer interprets.
+
+The last table row is the sharper half of the finding: the flip removed the *trigger* that notifies the
+reviewer, not merely the enforcement. Re-measured on PR **#64**: a team review request returns **HTTP 200
+with `requested_teams: []`** — silently discarded — while the individual request lands. An API call that
+succeeds without doing the thing is the failure mode this estate keeps hitting.
 
 ### 2. This also explains the 2026-12-19 control that vanished by itself
 
@@ -57,7 +65,7 @@ R640, `memory_gib: 93`, `clustered: false`, PVE 9.2.2). Live probe of the node:
 | Backup target | storages are `isostore`, `local`, `local-zfs`, `vmdata` — **no PBS remote** | a system of record would start with **zero** backup or restore path |
 | Load / uptime | 0.08, up 5 days | node is healthy and quiet |
 
-Two further measured facts constrain the design:
+Three further measured facts constrain the design:
 
 - **Template `9010` has no cloud-init drive** (`qm config 9010 | grep -c cloudinit` → `0`) yet declares
   `agent: enabled=1`. That combination is precisely what stranded the previous guest built from it: the
@@ -67,6 +75,10 @@ Two further measured facts constrain the design:
   workstation for want of the public key). Signed history is the part of the `ADR-0009` evidence posture
   that **does** migrate with `git`. Approvals, review comments and check results are platform metadata and
   **do not** — they are lost on cut-over unless exported deliberately.
+- Private repositories draw on the org's **$12 USD monthly included compute** instead of the free
+  hosted-runner allowance granted to public repositories. CI capacity is therefore now a finite shared
+  budget, and a budget that runs dry stops checks reporting — which, with no required checks configured,
+  nothing observes.
 
 ## Decision
 
@@ -166,7 +178,10 @@ The estate is **private and ungated** from 2026-12-29. Until §2 passes:
 1. **The rule binds even though nothing enforces it.** No merge without a recorded non-author approval
    (`ADR-0015` §2). `mergeStateStatus=CLEAN` on an unreviewed PR is not authorisation; it is the absence of
    a guard.
-2. **Reviewers are requested explicitly** on every PR, because code-owner auto-request no longer fires.
+2. **Reviewers are requested explicitly, by individual account,** on every PR. Code-owner auto-request no
+   longer fires and team review requests are silently discarded (§1), so a request aimed at
+   `@custos-arcae/security-reviewers` yields neither a notification nor an error. Read back
+   `pulls/<n>/requested_reviewers` after every request — an empty team list is a failure, not a no-op.
 3. **Signed commits** continue; unsigned work is rebased or squashed before merge.
 4. **§5's manifest and mirror** run before the forge exists (they operate on GitHub today), so the
    evidence chain starts now rather than at cut-over.

@@ -35,7 +35,7 @@ proxmox_ve_api_host: "{{ management.proxmox_uri | default('') | regex_replace('^
 proxmox_ve_api_port: 8006
 proxmox_ve_api_user: ""
 proxmox_ve_api_token_id: ""              # TODO(virtualisation-owners): exact token reference name
-proxmox_ve_api_token_secret_var: CUSTOS_PVE_API_TOKEN   # env-var / Vault key NAME only
+proxmox_ve_api_token_secret_var: CUSTOS_PVE_API_TOKEN  # env-var / Vault key NAME only  # pragma: allowlist secret
 
 # --- Guest definition (shape; real values from inventory) --------------------
 # A single guest dict consumed by the role. Populated in

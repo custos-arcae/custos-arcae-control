@@ -52,7 +52,7 @@ Byte-exact search for the key value across `~/.hermes`, `~/.qoder`,
 | Location | State now |
 | --- | --- |
 | `~/.hermes/.env` | **clean** — literal removed, value now supplied at runtime (§5) |
-| `~/.qoder/mcp.json` | **clean** — no literal; the server is launched through the runtime fetch |
+| `~/.qoder/mcp.json` | **clean** — no literal; the entry written here was inert for this build and has since been reverted (§5.4) |
 | `~/.hermes/.env.bak-pre-c8` | **destroyed** (`shred -u`, absence re-asserted) — this agent created it during remediation and it became a second copy |
 | `~/.qoder/shared_client/cache/db/local.db` | **still contains the key** — IDE-managed conversation cache; cannot be surgically edited, and deleting it destroys audit history. Owner decision (see §7) |
 | Any file under `/opt/projects/**` (both Git trees) | **clean** — the key was never committed, staged or pushed |
@@ -80,17 +80,19 @@ Byte-exact search for the key value across `~/.hermes`, `~/.qoder`,
    write tools excluded). **Restarting does not reduce this incident's exposure**: the
    credential in the new process environment is byte-identical to the disclosed one,
    because the store has not been re-keyed. Exposure ends at rotation, not at restart.
-4. Qoder MCP server registered (`~/.qoder/mcp.json`) with no literal secret;
-   verified end-to-end by launching the configured command and completing
+4. The MCP server's launch command was **verified standalone**, with no key value
+   in any config file: running exactly what §7 action 4 specifies completed
    `initialize` → `tools/list` (15 tools) → `list_projects` (5 titles).
-   **Correction (17:16Z, same day):** the Qoder JetBrains plugin does not load
-   user-scope MCP servers from that file. Runtime status reports the five stale
-   template entries held in `~/.qoder/shared_client/mcp.json`, all
-   `MCP_CONNECTION_FAILED`, and no `yougile` entry — so `~/.qoder/mcp.json` is
-   inert for this build and the server must be added through
-   **Settings → Qoder → MCP Servers**, which is the supported (manual-only)
-   configuration path. The launch command itself is proven good; only the
-   registration location was wrong.
+   An earlier revision of this record stated the server had been **registered** in
+   `~/.qoder/mcp.json`. That claim is **withdrawn**: this JetBrains build does not
+   load user-scope MCP servers from that file. Runtime MCP status lists only the
+   five stale placeholder entries behind the settings store, every one
+   `MCP_CONNECTION_FAILED`, and no `yougile` at all. The entry written there was
+   therefore inert and was **reverted to its backup** (file restored to 22 bytes,
+   `mcpServers` empty, byte-identical to the pre-change content, no key literal;
+   Hermes connectivity re-checked afterwards and unaffected). Registering the
+   server remains an **owner step** through **Settings → Qoder → MCP Servers**
+   (§7 action 4) and closes nothing on its own.
 5. Pilot script hardened: `curl_json` previously ignored HTTP status, so a 401
    body parsed as JSON and the run reported success with zero tasks — a false
    green. It now fails loudly on status ≥ 400, proven with a deliberately

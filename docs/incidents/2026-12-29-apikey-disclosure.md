@@ -98,17 +98,25 @@ Byte-exact search for the key value across `~/.hermes`, `~/.qoder`,
    `~/.qoder/mcp.json`. That claim is **withdrawn**: this JetBrains build does not
    load user-scope MCP servers from that file, and this is a **negative** finding
    only: `~/.qoder/mcp.json` holds zero entries while the runtime set is five named
-   servers, so that file cannot be the source. Which shared-client file is
-   authoritative was **not** established — `~/.qoder/shared_client/mcp.json` and
-   `~/.qoder/shared_client/extension/local/mcp.json` both hold exactly the same five
-   placeholder entries, every one `MCP_CONNECTION_FAILED`, and neither lists
-   `yougile`, so the two match equally and identify nothing between them. The entry
-   written to the first path was
+   servers, so that file cannot be the source. The settings page states its own
+   config file outright — **`Config File: /home/jol/.qoder/shared_client/mcp.json`**
+   (observed in the UI at 20:3x) — so that file is the user config, and
+   `~/.qoder/shared_client/extension/local/mcp.json` is the derived store it is
+   mirrored into: entries there carry a generated `identifier` plus
+   `disabled`/`autoApprove` fields, and both files are rewritten as a pair. An
+   earlier revision of this record called the authoritative file “not
+   established” on the strength of a name-for-name tie; that inference was weak and
+   is now replaced by the page's own declaration. The entry written to
+   `~/.qoder/mcp.json` was
    therefore inert and was **reverted to its backup** (file restored to 22 bytes,
    `mcpServers` empty, byte-identical to the pre-change content, no key literal;
    Hermes connectivity re-checked afterwards and unaffected). Registering the
-   server remains an **owner step** through **Settings → Qoder → MCP Servers**;
-   performing it satisfies §7 action 4 and check C6, and nothing else in this incident.
+   server was an **owner step** through **Settings → Qoder → MCP Servers**. It
+   completed at 20:38 and closes **check C6 only**: runtime status reports
+   `connected` with 15 tools, the loader emitted `mcps/yougile/`, and a
+   `list_projects` call made through the IDE's own MCP surface returned the four
+   estate slugs plus `Example Project`. It closes nothing else — the disclosed
+   credential is still live and §6.3 stands unchanged.
 5. Pilot script hardened: `curl_json` previously ignored HTTP status, so a 401
    body parsed as JSON and the run reported success with zero tasks — a false
    green. It now fails loudly on status ≥ 400, proven with a deliberately
@@ -241,21 +249,24 @@ of 17:0xZ, and §7 remains the whole of the closure path.
    in the MCP child process (`~/.hermes/mcp-yougile/run_server.py`, whose parent is
    the gateway `MainPID`), so a gateway restart clears it. `hermes-agent.service`
    cannot start at all (see §5.3) and restarting it achieves nothing.
-4. **Register the MCP server in Qoder (closes check C6).** Typing `/mcp reload`
-   alone does not load it: `~/.qoder/mcp.json` holds no entries at all while the
-   runtime set is the five servers present in the two `~/.qoder/shared_client/` MCP
-   files, so editing the first file cannot take effect (see §5.4). Add the server
-   through
-   **Settings → Qoder → MCP Servers** — the supported path, and the only one this
-   record can recommend, since which file that page writes was not verified — then
-   confirm the MCP status view reports connected rather than `MCP_CONNECTION_FAILED`:
+4. **Register the MCP server in Qoder — DONE 2026-12-29 20:38, closes check C6.**
+   Kept as the procedure that worked. `/mcp reload` alone does not load it:
+   `~/.qoder/mcp.json` holds no entries at all, while the page's own config file is
+   `~/.qoder/shared_client/mcp.json` (see §5.4), so editing the first cannot take
+   effect. Add it through **Settings → Qoder → MCP Servers**, then confirm
+   `connected` in the runtime status view. Two behaviours measured while doing this,
+   both of which wasted a cycle here and are worth knowing: the plugin spawns a
+   server **only at import time**, so a save is not retried until the next reload,
+   and the page's own status dot **lags the truth** — it still read `Error` for
+   `yougile` after a live `list_projects` call through the IDE had already returned
+   all five projects:
 
    ```json
    {
      "mcpServers": {
        "yougile": {
-         "command": "/bin/bash",
-         "args": ["-lc", "source /home/jol/.hermes/fetch-secrets.sh && exec /home/jol/.hermes/mcp-yougile/.venv/bin/python /home/jol/.hermes/mcp-yougile/run_server.py"],
+         "command": "/opt/projects/custosarcae/scripts/yougile-mcp-launchprobe.sh",
+         "args": [],
          "env": {
            "YOUGILE_BASE_URL": "https://yougile.jol.lan",
            "YOUGILE_SSL_CA_CERT": "/usr/local/share/ca-certificates/jol-internal-ca.crt"
@@ -264,6 +275,16 @@ of 17:0xZ, and §7 remains the whole of the closure path.
      }
    }
    ```
+
+   The wrapper records each spawn's environment to
+   `logs/yougile-mcp-launch.log` — lengths and booleans only, never a key value —
+   and then execs the server. That log is what finally showed the earlier failures
+   were spawn-side rather than config-side: the plugin's own environment already had
+   `PATH` including `/usr/local/bin` and `HOME` set, disproving two hypotheses this
+   record had previously relied on. An earlier `/bin/bash -lc` form was staged twice
+   and never connected; whether the command form or the elapsed time mattered is
+   **not isolated**, because the plugin only spawns at import time, so this is
+   recorded as observation and not as a proven cause.
 
    `YOUGILE_BASE_URL` is the **site root**; the server appends `/api-v2` itself, so
    a value carrying that suffix would double the path. No key value belongs in this

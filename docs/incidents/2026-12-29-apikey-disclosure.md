@@ -13,6 +13,14 @@
 No key value, key prefix, or recoverable derivative of the key appears in this
 file. Counts and lengths only, so the record itself cannot extend the exposure.
 
+`C1`–`C9` in this record are the nine checks of the owner's 2026-12-29 YouGile
+configuration audit (C1 projects, C2 boards and columns, C3 Portfolio, C4 real
+backlog tasks, C5 read-only enforcement, C6 Qoder MCP registration, C7 key
+rotation and custody, C8 secret placement, C9 GitHub pilot). They are **not** the
+`C1`–`C6` gate table in `docs/adr/0016-self-hosted-forge-governance-gate.md`,
+which uses the same identifiers for unrelated forge-protection conditions; cite
+this section when cross-referencing to avoid an ambiguous `C6`.
+
 ## 1. What was disclosed
 
 The **YouGile instance admin API key** for `https://yougile.jol.lan`
@@ -85,14 +93,15 @@ Byte-exact search for the key value across `~/.hermes`, `~/.qoder`,
    `initialize` → `tools/list` (15 tools) → `list_projects` (5 titles).
    An earlier revision of this record stated the server had been **registered** in
    `~/.qoder/mcp.json`. That claim is **withdrawn**: this JetBrains build does not
-   load user-scope MCP servers from that file. Runtime MCP status lists only the
-   five stale placeholder entries behind the settings store, every one
-   `MCP_CONNECTION_FAILED`, and no `yougile` at all. The entry written there was
+   load user-scope MCP servers from that file. Runtime MCP status reports exactly
+   the five placeholder entries held in `~/.qoder/shared_client/mcp.json` — that
+   name-for-name match is the evidence of which file this build loads — every one
+   `MCP_CONNECTION_FAILED`, and no `yougile`. The entry written to the other path was
    therefore inert and was **reverted to its backup** (file restored to 22 bytes,
    `mcpServers` empty, byte-identical to the pre-change content, no key literal;
    Hermes connectivity re-checked afterwards and unaffected). Registering the
-   server remains an **owner step** through **Settings → Qoder → MCP Servers**
-   (§7 action 4) and closes nothing on its own.
+   server remains an **owner step** through **Settings → Qoder → MCP Servers**;
+   performing it satisfies §7 action 4 and check C6, and nothing else in this incident.
 5. Pilot script hardened: `curl_json` previously ignored HTTP status, so a 401
    body parsed as JSON and the run reported success with zero tasks — a false
    green. It now fails loudly on status ≥ 400, proven with a deliberately
@@ -225,11 +234,13 @@ of 17:0xZ, and §7 remains the whole of the closure path.
    in the MCP child process (`~/.hermes/mcp-yougile/run_server.py`, whose parent is
    the gateway `MainPID`), so a gateway restart clears it. `hermes-agent.service`
    cannot start at all (see §5.3) and restarting it achieves nothing.
-4. **Register the MCP server in Qoder (closes C6).** Typing `/mcp reload` alone
-   does not load it: user-scope MCP servers for the JetBrains plugin come from the
-   store behind **Settings → Qoder → MCP Servers**, not from `~/.qoder/mcp.json`
-   (see the §5.4 correction). Add this server in that UI, then confirm the MCP
-   status view reports connected rather than `MCP_CONNECTION_FAILED`:
+4. **Register the MCP server in Qoder (closes check C6).** Typing `/mcp reload`
+   alone does not load it: the user-scope set this build reports at runtime equals
+   the entries in `~/.qoder/shared_client/mcp.json`, and `~/.qoder/mcp.json` is not
+   read at all (see the §5.4 correction). Add the server through
+   **Settings → Qoder → MCP Servers** — the supported path, and the only one this
+   record can recommend, since which file that page writes was not verified — then
+   confirm the MCP status view reports connected rather than `MCP_CONNECTION_FAILED`:
 
    ```json
    {
@@ -248,8 +259,8 @@ of 17:0xZ, and §7 remains the whole of the closure path.
 
    `YOUGILE_BASE_URL` is the **site root**; the server appends `/api-v2` itself, so
    a value carrying that suffix would double the path. No key value belongs in this
-   block — the credential arrives from the runtime fetch, which keeps this file
-   C8-compliant.
+   block — the credential arrives from the runtime fetch, which keeps the
+   configuration C8-compliant (no literal here, and none in any consumer file).
 5. **Decide on the IDE cache**: either accept that the burned value persists in
    `~/.qoder/shared_client/cache/db/local.db` until the transcript is purged, or
    purge/export the conversation and re-run the exposure scan.
@@ -292,4 +303,4 @@ least-privilege token (action 6) is still the durable fix.
   let a command's stdout be a secret carrier into a transcript: pass credentials
   by environment or file descriptor, print status codes and lengths only.
 - Any future agent run against this instance starts with the revocation check of
-  §7.2, not with an assumption that rotation happened.
+  §7 action 2, not with an assumption that rotation happened.

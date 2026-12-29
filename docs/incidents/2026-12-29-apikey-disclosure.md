@@ -83,6 +83,14 @@ Byte-exact search for the key value across `~/.hermes`, `~/.qoder`,
 4. Qoder MCP server registered (`~/.qoder/mcp.json`) with no literal secret;
    verified end-to-end by launching the configured command and completing
    `initialize` → `tools/list` (15 tools) → `list_projects` (5 titles).
+   **Correction (17:16Z, same day):** the Qoder JetBrains plugin does not load
+   user-scope MCP servers from that file. Runtime status reports the five stale
+   template entries held in `~/.qoder/shared_client/mcp.json`, all
+   `MCP_CONNECTION_FAILED`, and no `yougile` entry — so `~/.qoder/mcp.json` is
+   inert for this build and the server must be added through
+   **Settings → Qoder → MCP Servers**, which is the supported (manual-only)
+   configuration path. The launch command itself is proven good; only the
+   registration location was wrong.
 5. Pilot script hardened: `curl_json` previously ignored HTTP status, so a 401
    body parsed as JSON and the run reported success with zero tasks — a false
    green. It now fails loudly on status ≥ 400, proven with a deliberately
@@ -209,16 +217,41 @@ of 17:0xZ, and §7 remains the whole of the closure path.
 
 2. **Prove revocation**: `GET /api-v2/users/me` with the OLD key must return 401;
    with the NEW key, 200 and `isAdmin=true`.
-3. **Restart the consumers** so they pick up the rotated value from the store:
+3. **Restart the consumer** so it picks up the rotated value from the store:
    `systemctl --user restart hermes-gateway.service`.
    Only `hermes-gateway` is restartable: the in-memory copy of the burned key sits
    in the MCP child process (`~/.hermes/mcp-yougile/run_server.py`, whose parent is
    the gateway `MainPID`), so a gateway restart clears it. `hermes-agent.service`
    cannot start at all (see §5.3) and restarting it achieves nothing.
-4. **Decide on the IDE cache**: either accept that the burned value persists in
+4. **Register the MCP server in Qoder (closes C6).** Typing `/mcp reload` alone
+   does not load it: user-scope MCP servers for the JetBrains plugin come from the
+   store behind **Settings → Qoder → MCP Servers**, not from `~/.qoder/mcp.json`
+   (see the §5.4 correction). Add this server in that UI, then confirm the MCP
+   status view reports connected rather than `MCP_CONNECTION_FAILED`:
+
+   ```json
+   {
+     "mcpServers": {
+       "yougile": {
+         "command": "/bin/bash",
+         "args": ["-lc", "source /home/jol/.hermes/fetch-secrets.sh && exec /home/jol/.hermes/mcp-yougile/.venv/bin/python /home/jol/.hermes/mcp-yougile/run_server.py"],
+         "env": {
+           "YOUGILE_BASE_URL": "https://yougile.jol.lan",
+           "YOUGILE_SSL_CA_CERT": "/usr/local/share/ca-certificates/jol-internal-ca.crt"
+         }
+       }
+     }
+   }
+   ```
+
+   `YOUGILE_BASE_URL` is the **site root**; the server appends `/api-v2` itself, so
+   a value carrying that suffix would double the path. No key value belongs in this
+   block — the credential arrives from the runtime fetch, which keeps this file
+   C8-compliant.
+5. **Decide on the IDE cache**: either accept that the burned value persists in
    `~/.qoder/shared_client/cache/db/local.db` until the transcript is purged, or
    purge/export the conversation and re-run the exposure scan.
-5. **Close the two structural gaps this incident exposed** (both pre-existing,
+6. **Close the two structural gaps this incident exposed** (both pre-existing,
    both recorded in hub issue #63 / the YouGile runbook): set up admin-account
    recovery (SMTP is dead, so a lost password is terminal), and mint a
    least-privilege read-only token for agents so that a future transcript leak
@@ -247,7 +280,7 @@ Residual, deliberately left in place: `browser`, `connections`, `cronjob`,
 `delegation` and `skills` remain enabled, so a funded agent could still reach
 the tracker through the logged-in SPA rather than the API. This boundary is
 enforcement by the installed Hermes build, not by credential scope, and a
-least-privilege token (action 5) is still the durable fix.
+least-privilege token (action 6) is still the durable fix.
 
 ## 8. Prevention
 

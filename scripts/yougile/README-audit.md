@@ -40,6 +40,27 @@ maintenance model. Do not open further YouGile audits, records or percentage
 reports while 9/9 holds — the standing rule is that new records are written only
 when a check fails or a record needs correcting.
 
+## Systemd units (tracked here)
+
+`scripts/yougile/systemd/` holds the four user units that drive the checks. They are
+tracked because a transient `systemd-run` unit lives only under `/run/user/1000/` and
+**disappears on logout or reboot**, so `Persistent=true` on it cannot catch up after the
+machine is off. On-disk units do.
+
+| Unit | Deployed to | Schedule |
+|---|---|---|
+| `verify-push.timer` / `.service` | `~/.config/systemd/user/` | daily `03:20:00 UTC`, `Persistent=true`, jitter 120 s |
+| `yougile-audit.timer` / `.service` | `~/.config/systemd/user/` | daily `06:00` local, `Persistent=true` |
+
+Drift check for the whole set (15 tracked files, both deployed locations):
+
+```bash
+cd /opt/projects/custosarcae/repos/custos-arcae-control/scripts/yougile && sha256sum -c MANIFEST.sha256
+```
+
+Rollback: `systemctl --user disable --now verify-push.timer yougile-audit.timer`, then remove
+the unit files. Neither unit mutates anything - both only run read-only audits and append logs.
+
 ## Deliberate boundaries
 
 - **This tooling never fixes anything.** It does not mint, revoke, edit `mcp.json`,

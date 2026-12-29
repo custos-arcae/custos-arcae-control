@@ -1,0 +1,24 @@
+# yougile-audit.service - daily nine-check YouGile configuration audit (log only)
+# PROVENANCE: created 2026-12-29 with the audit tooling; see
+#             /opt/projects/custosarcae/scripts/README-audit.md
+#             ROLLBACK: systemctl --user disable --now yougile-audit.timer
+#                       rm ~/.config/systemd/user/yougile-audit.{service,timer}
+# This unit records state. It never repairs, alerts, or fails the schedule:
+# the audit's own exit code is deliberately swallowed so systemd does not treat
+# an outstanding owner action as a service failure.
+# TRACKED COPY: scripts/yougile/systemd/yougile-audit.service
+# DEPLOYED   : ~/.config/systemd/user/yougile-audit.service (byte-identical; verify with sha256sum)
+# WHAT       : /opt/projects/custosarcae/scripts/yougile-audit-daily.sh
+# PROVENANCE : authored 2026-12-29 during the YouGile audit; sha256 in scripts/yougile/MANIFEST.sha256
+# ROLLBACK   : systemctl --user disable --now <timer> ; rm both unit files
+
+[Unit]
+Description=YouGile nine-check configuration audit (logging only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/jol
+Environment=PATH=/home/jol/.local/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin
+ExecStart=/opt/projects/custosarcae/scripts/yougile-audit-daily.sh

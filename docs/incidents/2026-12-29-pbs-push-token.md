@@ -144,6 +144,20 @@ The control line is the part that makes "0" meaningful; without it a broken grep
 missing action look identical. Whether the GUI view was stale or the click never
 submitted is **not recoverable from the server**, and is recorded as unattributed.
 
+### 5.2 Still open, deliberately untouched
+
+`acl.cfg` line 1 grants `DatastoreAudit` on `/datastore/pbs-store` to the **user and the
+token** of three peer tenants, but only to the **user** for `backup-jolhv02@pbs`. Using
+this token, `GET /api2/json/admin/datastore` returns `{"data":[]}` while every
+namespace-scoped call succeeds, and `pvesh .../content` lists normally. So that row is not
+what gates this tenant's backups or its content view, and it was left alone.
+
+Whether its asymmetry predates this incident is **unresolved**: the same `--delete` step
+demonstrably stripped the namespace row, so it may have stripped this one as well, and no
+pre-teardown copy of `acl.cfg` survives (no etckeeper, no config snapshot on this host).
+It is recorded as found rather than widened on a guess — closing it is an owner decision,
+because it would add a standing privilege to a credential that was disclosed twice today.
+
 ## 6. Prevention
 
 - Never read stdin inside a script that is itself delivered on stdin; pass secrets as

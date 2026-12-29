@@ -6,12 +6,20 @@
 | Detected | 2026-12-29 14:04Z (same minute as the disclosure) |
 | Record written | 2026-12-29 14:35Z |
 | Severity | High — full write authority on the estate tracker for the exposure window |
-| Status | **OPEN — credential still live, rotation pending (owner-only)** |
+| Status | **CLOSED 2026-12-29T21:51Z — successor minted, every consumer repointed, disclosed key revoked and proven dead by a live `401` (§9)** |
+| Closed | 2026-12-29T21:51:34Z (revocation re-proven independently 22:15:54Z; audit C1–C9 9/9 at 22:56Z) |
 | Author | Qoder agent (the agent that caused the disclosure) |
 | Data class | Machine credential, no personal data (GDPR Art. 4 test: no natural person identifiable from this record) |
 
 No key value, key prefix, or recoverable derivative of the key appears in this
 file. Counts and lengths only, so the record itself cannot extend the exposure.
+
+> **⚠ Read §9 before acting on §5–§7.** Those sections describe the state while the
+> credential was still live. Two of their conclusions are now false: rotation was **not**
+> owner-blocked, and the key **is** revoked. The premise that blocked it — recorded in the
+> spoke runbook as "a lost password has no reset path" — did not survive contact with the
+> product's own operator tooling (§9.1). The *decision* in §6 not to revoke before a
+> successor existed remained correct throughout; only its premise failed.
 
 `C1`–`C9` in this record are the nine checks of the owner's 2026-12-29 YouGile
 configuration audit (C1 projects, C2 boards and columns, C3 Portfolio, C4 real
@@ -352,3 +360,100 @@ least-privilege token (action 6) is still the durable fix.
   by environment or file descriptor, print status codes and lengths only.
 - Any future agent run against this instance starts with the revocation check of
   §7 action 2, not with an assumption that rotation happened.
+
+## 9. Closure amendment (2026-12-29T22:56Z)
+
+### 9.1 Why the block was not real
+
+§6 concluded the agent could not rotate because minting requires login plus password and no
+route sets a password. The second half was wrong. The boxed install ships an operator CLI
+suite in `/opt/yougile/yougile/tasks/`, driven from the app directory:
+
+```bash
+# RUNS ON guest 316, as root or via the service account
+cd /opt/yougile/yougile && sudo -u yougile ./server task set-password <email> <new password>
+```
+
+It POSTs to a `/manage/` control plane on `localhost:8001`, authenticated by
+`.tmp-manage-key`. That plane is **not described in the OpenAPI document at `/api-json`**
+(73 operations), which is exactly why enumerating the REST surface "proved" the capability
+absent. A spec is an interface, not a capability inventory. Full record: spoke
+`docs/runbooks/yougile-server.md` §16.
+
+### 9.2 Closure evidence
+
+| Step | UTC | Evidence read back |
+|---|---|---|
+| Password reset | 21:48 | task printed `Done`; `db.auth.data` (fields `email`, `passHash`) mtime moved at **21:49, one minute late** |
+| Credential proven, not assumed | 21:48–21:50 | `POST /auth/companies` → `200` with exactly 1 company; **wrong-password control → `401`**; empty → `400` |
+| Successor minted | 21:50 | `POST /auth/keys` → **`201`**, 64 chars |
+| Consumers repointed | 21:50–21:51 | sops store `0600`; guest `/root/yougile-api-key` `0600`; `hermes-gateway` restarted and `active`; Qoder MCP respawned `22:51` |
+| Disclosed key revoked | 21:51:34 | `DELETE /api-v2/auth/keys/<old>` → `200 {"result":"ok"}` |
+| **Revocation proven** | 21:51 | live `users/me` with the disclosed value → **`401`**; successor → **`200`** |
+| **Revocation re-proven independently** | 22:15:54 | the disclosed literal recovered from the leak cache by its recorded SHA-256 → **`401`** |
+| Audit | 22:56 | C1–C9 **9 of 9 PASS**, exit `0` |
+
+### 9.3 Amendments to the exposure surface (§4)
+
+- **Two admin passwords** transited this transcript: one was never applied (the reset failed on
+  a placeholder), one was applied and then superseded by an owner-chosen value at their explicit
+  instruction. Both are dead. §4's table recorded key material only, so this row closes a gap in
+  the record rather than contradicting it.
+- A **mint response body** was left at `/tmp/yg-key.out` holding the live successor key for
+  roughly ten minutes. This was my omission — the script shredded its request bodies and not the
+  response. Caught by this estate's own C8 check, then shredded. Mode `0600`, single-user
+  workstation, no observed cross-host egress; assessed as contained, not as a second disclosure.
+- `db.api-key.data` **grew** `504 → 665 B` on revocation instead of shrinking, so the revoked
+  record appears retained. Because that store is keyed **by the secret itself** (§4's own
+  warning), the disclosed literal may still exist inside the guest datastore as a key name.
+  Functionally dead — `401` proven twice — but not erased.
+- The IDE cache `local.db` still holds the original disclosed key, unchanged from §4.1's accepted
+  option B. What makes that acceptance safe is precisely that the value it preserves is revoked.
+
+### 9.4 A finding with broader privilege than this incident's credential
+
+`.tmp-manage-key` measured **`0644`, 20 bytes, `yougile:yougile`** on guest 316. That key can
+create users, set any user's password and remove users — a wider authority than the API key this
+incident is about. `ansible/roles/yougile_server/tasks/80_hygiene.yml` names the file in its own
+comment header but omits it from the tightening loop, so the spoke runbook §2 claim of `0640` is
+unenforced, and because nothing asserts the file, `--check --diff` can never report drift on it.
+Compensating control: `8001` is loopback-only and ufw denies it externally, so the blast radius
+is local accounts inside the guest, not the LAN. The fix belongs in the role with its own change
+plan and is **deliberately not bundled** into this record's PR.
+
+### 9.5 Corrections to claims made in this record
+
+- §5.4's withdrawn `~/.qoder/mcp.json` registration claim stands as corrected.
+- "Guest egress on `tcp/25/465/587` is blocked" was measured against `1.1.1.1`, which has no mail
+  listener. Re-measured against a real relay: **`587`, `465` and `25` are open**, while `tcp/25`
+  to Google's MX is blocked. The conclusion that mail was unusable still holds, but for different
+  reasons: example SMTP values, no credentials, and no secret store to hold them.
+- "There is no SMTP editor in the product" was first derived from a grep against a path that does
+  not exist (`public/build/app.js`). Re-derived against the real bundle
+  (`target/public/js/app.js`, 15,862,499 bytes) the conclusion stands — the only `smtp` strings
+  are IMAP/EWS mailbox-import labels — but the first evidence was invalid.
+
+### 9.6 Prevention additions
+
+- Before declaring a capability absent, enumerate the product's **own** operator tooling:
+  `tasks/`, CLI subcommands, loopback admin planes. Do not treat a public REST spec as complete.
+- A verification probe must not derive its expected-failure input from state the successful
+  action destroys. C7 read the old key from the file the rotation overwrites, so a *completed*
+  rotation could never pass.
+- Do not gate a completed change on a wall-clock date. "registry mtime is today" turned a
+  `21:51Z` rotation into a failure after midnight.
+- An absence derived from a pattern needs a positive control and a justified charset: a byte-scan
+  using `[A-Za-z0-9]{64}` reported the leaked token absent because it contains `-` and `_`.
+- Configuration presence is not service health. The plugin reported `connected` with 15 tools
+  while every call returned `401`; only an actual call discriminates.
+
+### 9.7 Residual items this record does not close
+
+- Backup-key and CA-key custody with a serving rehearsal (spoke DoD line 3). All five snapshots of
+  VM 316 depend on one `jol-pbs01.enc`, and no recovery ceremony has ever been run.
+- 2FA is not enabled on the sole administrator account, which the product supports.
+- The current admin password is an owner-chosen low-entropy value that also exists in this
+  transcript's cache; rotate it or bind it with 2FA.
+- Demo content (`Example Project`, the stray `Profile` company) remains, and the desktop client
+  is still pointed at the cloud tenant (DoD line 6).
+- PR #67 (audit tooling) awaits a non-author review, and the `80_hygiene.yml` fix is unfiled.

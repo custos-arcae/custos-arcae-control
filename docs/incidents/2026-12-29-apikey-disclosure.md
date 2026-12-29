@@ -17,9 +17,12 @@ file. Counts and lengths only, so the record itself cannot extend the exposure.
 configuration audit (C1 projects, C2 boards and columns, C3 Portfolio, C4 real
 backlog tasks, C5 read-only enforcement, C6 Qoder MCP registration, C7 key
 rotation and custody, C8 secret placement, C9 GitHub pilot). They are **not** the
-`C1`–`C6` gate table in `docs/adr/0016-self-hosted-forge-governance-gate.md`,
-which uses the same identifiers for unrelated forge-protection conditions; cite
-this section when cross-referencing to avoid an ambiguous `C6`.
+`C1`–`C9` required-capability table in
+`docs/adr/0016-self-hosted-forge-governance-gate.md`, which uses the **same nine
+identifiers** for unrelated forge-protection conditions — there its `C6` is
+commit-signature exposure and its `C8` is CLI/API programmability, neither of which
+this record means. Every identifier therefore collides by number and is separated
+only by this paragraph; cite it when cross-referencing.
 
 ## 1. What was disclosed
 
@@ -93,10 +96,14 @@ Byte-exact search for the key value across `~/.hermes`, `~/.qoder`,
    `initialize` → `tools/list` (15 tools) → `list_projects` (5 titles).
    An earlier revision of this record stated the server had been **registered** in
    `~/.qoder/mcp.json`. That claim is **withdrawn**: this JetBrains build does not
-   load user-scope MCP servers from that file. Runtime MCP status reports exactly
-   the five placeholder entries held in `~/.qoder/shared_client/mcp.json` — that
-   name-for-name match is the evidence of which file this build loads — every one
-   `MCP_CONNECTION_FAILED`, and no `yougile`. The entry written to the other path was
+   load user-scope MCP servers from that file, and this is a **negative** finding
+   only: `~/.qoder/mcp.json` holds zero entries while the runtime set is five named
+   servers, so that file cannot be the source. Which shared-client file is
+   authoritative was **not** established — `~/.qoder/shared_client/mcp.json` and
+   `~/.qoder/shared_client/extension/local/mcp.json` both hold exactly the same five
+   placeholder entries, every one `MCP_CONNECTION_FAILED`, and neither lists
+   `yougile`, so the two match equally and identify nothing between them. The entry
+   written to the first path was
    therefore inert and was **reverted to its backup** (file restored to 22 bytes,
    `mcpServers` empty, byte-identical to the pre-change content, no key literal;
    Hermes connectivity re-checked afterwards and unaffected). Registering the
@@ -235,9 +242,10 @@ of 17:0xZ, and §7 remains the whole of the closure path.
    the gateway `MainPID`), so a gateway restart clears it. `hermes-agent.service`
    cannot start at all (see §5.3) and restarting it achieves nothing.
 4. **Register the MCP server in Qoder (closes check C6).** Typing `/mcp reload`
-   alone does not load it: the user-scope set this build reports at runtime equals
-   the entries in `~/.qoder/shared_client/mcp.json`, and `~/.qoder/mcp.json` is not
-   read at all (see the §5.4 correction). Add the server through
+   alone does not load it: `~/.qoder/mcp.json` holds no entries at all while the
+   runtime set is the five servers present in the two `~/.qoder/shared_client/` MCP
+   files, so editing the first file cannot take effect (see §5.4). Add the server
+   through
    **Settings → Qoder → MCP Servers** — the supported path, and the only one this
    record can recommend, since which file that page writes was not verified — then
    confirm the MCP status view reports connected rather than `MCP_CONNECTION_FAILED`:

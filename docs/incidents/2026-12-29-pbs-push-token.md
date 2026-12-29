@@ -293,10 +293,28 @@ from three peers, so it is an owner ruling, not an agent cleanup — see §7.
 
 ## 7. Open items handed to the owner
 
-1. **Rule on tenant `Datastore.Audit` at the datastore root (recommend: remove).** One
-   command reverts this tenant only:
-   `proxmox-backup-manager acl update /datastore/pbs-store DatastoreAudit --auth-id 'backup-jolhv02@pbs!hv02-push' --delete true`
-   (single quotes required — an unquoted `!` is history-expanded by interactive bash).
-   The coherent fix is all four tenant tokens plus a local capacity probe, which restores
-   ADR-0005 §2 isolation instead of trading it for a dashboard number.
+1. **Rule on tenant `Datastore.Audit` at the datastore root (recommend: remove).** The revert
+   is one command, but it is the same verb shape that caused this incident and must not be
+   run bare:
+
+   ```bash
+   cp -a /etc/proxmox-backup/acl.cfg /tmp/acl.pre-revert.$(date +%s)
+   proxmox-backup-manager acl update /datastore/pbs-store DatastoreAudit \
+     --auth-id 'backup-jolhv02@pbs!hv02-push' --delete true
+   ```
+
+   Three guards are mandatory, all learned from §5:
+   - **Single-quote the auth-id.** Unquoted, an interactive bash history-expands `!hv02` and
+     aborts the line; the residual arguments then reach the CLI as a different command
+     (observed: `Error: missing 'userid' or 'group' parameter`, no write performed).
+   - **Diff the whole file afterwards and require the delta to be the intended row only.**
+   - **Assert no other principal left row 1.** `acl update ... --delete` is proven in this
+     incident to have removed a principal other than the one named; the mechanism is still
+     **unresolved** (no pre-teardown copy survives), so a bare delete on this shared row must
+     be treated as capable of collateral loss. Check the count goes 8 to 7 and that the seven
+     names are exactly the others, then re-read `proxmox-backup-manager user permissions
+     backup-jolhv02@pbs!hv02-push` to confirm the foreign namespace rows are gone.
+
+   The coherent fix is all four tenant tokens plus a local capacity probe on pbs01, which
+   restores ADR-0005 §2 isolation instead of trading it for a dashboard number.
 2. Confirm the 2026-12-30 nightly landed (the `2026-12-30T02:50:xxZ` directory is the proof).

@@ -65,8 +65,26 @@ Byte-exact search for the key value across `~/.hermes`, `~/.qoder`,
 | `~/.hermes/.env` | **clean** — literal removed, value now supplied at runtime (§5) |
 | `~/.qoder/mcp.json` | **clean** — no literal; the entry written here was inert for this build and has since been reverted (§5.4) |
 | `~/.hermes/.env.bak-pre-c8` | **destroyed** (`shred -u`, absence re-asserted) — this agent created it during remediation and it became a second copy |
-| `~/.qoder/shared_client/cache/db/local.db` | **still contains the key** — IDE-managed conversation cache; cannot be surgically edited, and deleting it destroys audit history. Owner decision (see §7) |
+| `~/.qoder/shared_client/cache/db/local.db` | **still contains the key** — IDE-managed conversation cache; cannot be surgically edited, and deleting it destroys the evidence trail for this incident. **Accepted as residual by the owner, option B (§4.1)** |
 | Any file under `/opt/projects/**` (both Git trees) | **clean** — the key was never committed, staged or pushed |
+
+### 4.1 Owner-accepted residual — option B (2026-12-29 20:5xZ)
+
+The owner elected to **accept** the IDE conversation-cache copy instead of purging
+it. Recorded as a decision with its limits, not as a closed item.
+
+| Field | Value |
+| --- | --- |
+| Decision | **B — accept as residual.** `~/.qoder/shared_client/cache/db/local.db` is **not** deleted |
+| File state | at decision time `mode=644 size=2017783808 mtime=2026-12-29 20:44:14` — i.e. **world-readable**, not merely readable by the operator. Tightened to `0600` during this session (`chmod 600`, SQLite keeps its open fd, IDE unaffected). Same directory as the transcript; not replicated or backed up off-box |
+| Reason | that cache is the primary evidence trail for this incident: the disclosure line itself, the remediation steps, and three rotation reports the instance's own records did not corroborate. Deleting it to remove one copy of a credential would also destroy the audit record of that credential's exposure, and no independent evidence store exists for this session |
+| Exposure retained | one cleartext copy of the disclosed admin key. Before the `chmod` it was readable by **every** local account and by root; after it, by the operator's uid and root only |
+
+| Why tolerable short-term | the value is already disclosed in the transcript, so this file adds no new principal and no new reader. The material risk is that the credential is **live**, which is action 1 and 2; the file is a secondary copy of an already-burned value |
+| Not covered by this decision | it does not close the incident, does not reduce C7, and does not authorise creating any *further* copy of the key |
+| Compensating controls | the key exists in no consumer file (§4, byte-verified); the agent-side write boundary is enforced at call time (§7.1); the workstation is single-user; the incident record never reproduces the value |
+| Review trigger | re-open when any of: the workstation gains a second user or an inbound remote shell; a backup or sync job starts covering `~/.qoder`; the transcript is exported or shared; or the evidentiary reason lapses |
+| Automatic expiry | at rotation. Once the disclosed value is revoked, this file holds a dead credential and the residual lapses without further action |
 
 ## 5. Remediation applied by the agent (safe, reversible)
 
@@ -290,9 +308,10 @@ of 17:0xZ, and §7 remains the whole of the closure path.
    a value carrying that suffix would double the path. No key value belongs in this
    block — the credential arrives from the runtime fetch, which keeps the
    configuration C8-compliant (no literal here, and none in any consumer file).
-5. **Decide on the IDE cache**: either accept that the burned value persists in
-   `~/.qoder/shared_client/cache/db/local.db` until the transcript is purged, or
-   purge/export the conversation and re-run the exposure scan.
+5. **IDE cache — DECIDED 2026-12-29: option B, accepted as residual (§4.1).**
+   No deletion. The decision lapses automatically once action 2 proves the disclosed
+   key returns 401, because the cached value is then dead. If the owner later chooses
+   option A instead, re-run the exposure scan afterwards and record it here.
 6. **Close the two structural gaps this incident exposed** (both pre-existing,
    both recorded in hub issue #63 / the YouGile runbook): set up admin-account
    recovery (SMTP is dead, so a lost password is terminal), and mint a

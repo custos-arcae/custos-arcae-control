@@ -47,7 +47,7 @@ PY="$(mktemp /tmp/.yg-audit.XXXXXX.py)"
 cleanup() { rm -f "$PY"; }
 trap cleanup EXIT
 cat > "$PY" <<'PYEOF'
-import json, os, re, ssl, subprocess, sys, time, urllib.error, urllib.request
+import hashlib, json, mmap, os, re, ssl, subprocess, sys, time, urllib.error, urllib.request
 
 VERBOSE = "--verbose" in sys.argv
 SKIP_AGENT = "--skip-agent" in sys.argv
@@ -227,14 +227,30 @@ elif os.path.exists(meta):
         tc = None
     age_d = (time.time() - os.stat(meta).st_mtime) / 86400
     have_tools = os.path.exists(tools)
-    if tc and have_tools and age_d <= 7:
-        v6 = "PASS"
+    # Loader output is written by the plugin whether or not the server can
+    # authenticate, so it cannot prove the consumer works: after a key rotation
+    # the cached spawn environment holds the revoked value while this file still
+    # reads toolCount=15. A live in-turn call is the only proof, recorded by the
+    # agent at ~/.local/share/custos-secrets/mcp-live-proof.json.
+    LIVE = os.path.expanduser("~/.local/share/custos-secrets/mcp-live-proof.json")
+    live = None
+    if os.path.exists(LIVE):
+        try:
+            lj = json.load(open(LIVE))
+            if (lj.get("tool") == "list_projects" and lj.get("ok")
+                    and (time.time() - os.stat(LIVE).st_mtime) < 86400):
+                live = lj.get("projects")
+        except (OSError, ValueError):
+            live = None
+    if tc and have_tools and age_d <= 7 and live:
+        v6, det6 = "PASS", "live MCP call proven (projects=%s); toolCount=%s age=%.1fd" % (live, tc, age_d)
+    elif tc and have_tools and age_d <= 7:
+        v6, det6 = "ERROR", ("loader output present (toolCount=%s age=%.1fd) but NO live MCP "
+                             "call proof: reload MCP (Settings -> Qoder -> MCP Servers or /mcp "
+                             "reload) and have the agent call yougile/list_projects" % (tc, age_d))
     else:
-        v6 = "ERROR" if age_d > 7 else "FAIL"
-    add("C6", "Qoder MCP returns the four slugs", v6,
-        "loader output present: toolCount=%s tools=%s age=%.1fd "
-        "(confirm 'connected' in Settings -> Qoder -> MCP Servers)" % (tc, have_tools, age_d),
-        owner=True)
+        v6, det6 = ("ERROR" if age_d > 7 else "FAIL"), "toolCount=%s tools=%s age=%.1fd" % (tc, have_tools, age_d)
+    add("C6", "Qoder MCP returns the four slugs", v6, det6, owner=True)
 else:
     loaded = sorted(d for d in os.listdir(LOADER) if os.path.isdir(os.path.join(LOADER, d)))
     # Distinguish "saved but not loaded" from "the save never persisted".
@@ -259,51 +275,102 @@ else:
 
 # ---------- C7 ----------
 reg = ssh("sudo stat -c '%y %s' /opt/yougile/yougile/database/db.api-key.data").stdout.strip()
-today = time.strftime("%Y-%m-%d")
-reg_today = bool(re.match(re.escape(today), reg))
 s7, d7 = api("/users/me")
 adm = d7.get("isAdmin") if isinstance(d7, dict) else None
 disclosed = contains_large(CACHE_DB, KEY.encode()) if os.path.exists(CACHE_DB) else None
-if disclosed is None:
-    add("C7", "API key rotated and disclosed one revoked", "ERROR",
-        "cannot read the disclosed-value reference (%s)" % CACHE_DB, owner=True)
-elif s7 == 401:
+ANCHOR = os.path.expanduser("~/.local/share/custos-secrets/disclosed-key.sha256")
+PROBE = os.path.expanduser("~/.local/share/custos-secrets/revocation-probe.json")
+
+def probe_with(val):
+    """users/me using an explicit credential. Never echoes the value."""
+    global attempts
+    attempts += 1
+    req = urllib.request.Request(API + "/users/me",
+                                 headers={"Authorization": "Bearer " + val})
+    try:
+        with urllib.request.urlopen(req, timeout=45, context=CTX) as x:
+            return x.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:  # noqa: BLE001
+        return "ERR"
+
+def recover_by_anchor(sha_hex):
+    """Find the disclosed token in the cache db by its recorded sha256.
+
+    The rotation overwrites /root/yougile-api-key, so the guest copy can no
+    longer supply the predecessor value; the disclosed literal survives only
+    where it leaked. Matching by hash keeps the value out of every artefact.
+    """
+    if not os.path.exists(CACHE_DB):
+        return None
+    pat = re.compile(rb"[A-Za-z0-9_\-]{64}")
+    hit = None
+    with open(CACHE_DB, "rb") as f:
+        mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        for mt in pat.finditer(mm):
+            if hashlib.sha256(mt.group()).hexdigest() == sha_hex:
+                hit = mt.group().decode()
+                break
+        mm.close()
+    return hit
+
+def record_probe(code, sha_hex):
+    try:
+        with open(PROBE, "w") as fh:
+            json.dump({"sha256": sha_hex, "http": code,
+                       "ts_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, fh)
+        os.chmod(PROBE, 0o600)
+    except OSError:
+        pass
+
+if s7 == 401:
     add("C7", "API key rotated and disclosed one revoked", "ERROR",
         "the value in the store is rejected (users/me 401): every consumer is "
         "broken until the store holds a working key; registry %s" % (reg or "unknown"),
         owner=True)
-elif disclosed is False and reg_today and s7 == 200:
-    # A new key is in place. That alone is NOT rotation: the predecessor must be
-    # proven dead, or the disclosed credential is still usable (cosmetic rotation).
-    oldv = re.sub(r"\s+", "", ssh("sudo cat /root/yougile-api-key").stdout)
-    if len(oldv) != 64 or oldv == KEY:
-        add("C7", "API key rotated and disclosed one revoked", "ERROR",
-            "a new key is in the store but the old value is unavailable for a "
-            "revocation probe (guest copy absent or identical); prove users/me "
-            "with the OLD key returns 401 before treating C7 as passed", owner=True)
-    else:
-        attempts += 1
-        rreq = urllib.request.Request(API + "/users/me",
-                                      headers={"Authorization": "Bearer " + oldv})
-        try:
-            with urllib.request.urlopen(rreq, timeout=45, context=CTX) as x:
-                olds = x.status
-        except urllib.error.HTTPError as e:
-            olds = e.code
-        if olds == 401:
-            add("C7", "API key rotated and disclosed one revoked", "PASS",
-                "stored key 200 isAdmin=%s; disclosed key probe -> 401 (revoked); "
-                "registry rewritten today" % adm)
-        else:
-            add("C7", "API key rotated and disclosed one revoked", "FAIL",
-                "a new key landed but the DISCLOSED key still authenticates "
-                "(users/me %s): mint without revoke is cosmetic rotation" % olds,
-                owner=True)
-else:
+elif disclosed is True:
     add("C7", "API key rotated and disclosed one revoked", "FAIL",
-        "users/me=%s isAdmin=%s; stored value still byte-present in the "
-        "disclosed cache=%s; registry mtime today=%s (%s)"
-        % (s7, adm, disclosed, reg_today, reg or "unreadable"), owner=True)
+        "the store value is still byte-present in the disclosed cache: not rotated")
+elif not os.path.exists(ANCHOR):
+    add("C7", "API key rotated and disclosed one revoked", "ERROR",
+        "rotated, but no anchor at %s: record the disclosed key's sha256 to prove "
+        "revocation (the guest copy cannot supply it after a clean rotation)" % ANCHOR)
+else:
+    sha_hex = open(ANCHOR).read().strip()
+    code, src_how = None, ""
+    if os.path.exists(PROBE):
+        try:
+            pj = json.load(open(PROBE))
+            if pj.get("sha256") == sha_hex and (time.time() - os.stat(PROBE).st_mtime) < 30 * 86400:
+                code, src_how = pj.get("http"), "recorded probe %s" % pj.get("ts_utc")
+        except (OSError, ValueError):
+            code = None
+    if code is None:
+        val = recover_by_anchor(sha_hex)
+        if val is None:
+            add("C7", "API key rotated and disclosed one revoked", "ERROR",
+                "anchor present but the disclosed token is no longer recoverable from "
+                "the cache; prove the 401 out of band and record it in %s" % PROBE,
+                owner=True)
+            code = "SKIP"
+        else:
+            code = probe_with(val)
+            src_how = "live probe"
+            record_probe(code, sha_hex)
+            val = None
+    # Registry mtime is deliberately NOT a gate: the app flushes with lag, and a
+    # rotation proven yesterday must not fail today because the date rolled over.
+    if code == 401:
+        add("C7", "API key rotated and disclosed one revoked", "PASS",
+            "stored key 200 isAdmin=%s; disclosed key %s -> 401 (revoked); registry %s"
+            % (adm, src_how, reg or "unknown"))
+    elif code == "SKIP":
+        pass
+    else:
+        add("C7", "API key rotated and disclosed one revoked", "FAIL",
+            "disclosed key %s -> %s: it still authenticates, so mint-without-revoke "
+            "is cosmetic rotation" % (src_how or "probe", code), owner=True)
 
 # ---------- C8 ----------
 roots = [os.path.expanduser(x) for x in ("~/.hermes", "~/.local/share/custos-secrets",

@@ -6,7 +6,8 @@
 | Detected | 2026-12-29, same minute as the first disclosure |
 | Record written | 2026-12-29 21:2x local |
 | Severity | Medium — a production backup credential with **delete-capable** rights |
-| Status | **Tokens rotated; datastore-visibility question left open (see §5)** |
+| Status | **Tokens rotated; both ACL casualties of the teardown repaired (see §5, §5.2)** |
+| Amended | 2026-12-29 19:57Z — §5.2 rewritten: the root `DatastoreAudit` loss was this agent's teardown, not pre-existing |
 | Author | Qoder agent (cause of disclosure 1) |
 | Related | `INC-2026-12-29-yougile-apikey-disclosure` (hub PR #65), spoke PR #360 |
 
@@ -116,10 +117,10 @@ proxmox-backup-manager acl update /datastore/pbs-store/jol-hv02 DatastorePowerUs
 ```
 
 `diff` of `acl.cfg` before/after shows **one line changed**; `pvesh .../content` then
-listed every snapshot normally again. The datastore-root `DatastoreAudit` remedy drafted in
-the first revision was **not needed and was not applied** — the namespace row alone
-restored visibility, so no standing privilege was added beyond what the tenant already
-held before this incident.
+listed every snapshot normally again. That repaired the *content* view only. The same
+teardown had also stripped this token from the datastore-root `DatastoreAudit` row, and
+this revision initially reported that second loss as pre-existing and out of scope; it is
+resolved in §5.2.
 
 **Still unverified, deliberately:** whether tonight's `vzdump` succeeds. Running it is not
 a read-only test — its `prune-backups` clause executes immediately and has already
@@ -144,19 +145,54 @@ The control line is the part that makes "0" meaningful; without it a broken grep
 missing action look identical. Whether the GUI view was stale or the click never
 submitted is **not recoverable from the server**, and is recorded as unattributed.
 
-### 5.2 Still open, deliberately untouched
+### 5.2 The second casualty — datastore-root `DatastoreAudit`, resolved 2026-12-29 19:57Z
 
-`acl.cfg` line 1 grants `DatastoreAudit` on `/datastore/pbs-store` to the **user and the
-token** of three peer tenants, but only to the **user** for `backup-jolhv02@pbs`. Using
-this token, `GET /api2/json/admin/datastore` returns `{"data":[]}` while every
-namespace-scoped call succeeds, and `pvesh .../content` lists normally. So that row is not
-what gates this tenant's backups or its content view, and it was left alone.
+The first revision of this section called the root-row asymmetry pre-existing and left it
+alone as an owner decision. **Both halves were wrong.** It was this agent's teardown, and
+restoring it is a revert, not a privilege widening.
 
-Whether its asymmetry predates this incident is **unresolved**: the same `--delete` step
-demonstrably stripped the namespace row, so it may have stripped this one as well, and no
-pre-teardown copy of `acl.cfg` survives (no etckeeper, no config snapshot on this host).
-It is recorded as found rather than widened on a guess — closing it is an owner decision,
-because it would add a standing privilege to a credential that was disclosed twice today.
+**Why the teardown was invisible to permission auditing.** A principal that lacks
+`Datastore.Audit` on the datastore root is **not denied** — PBS answers
+`GET /admin/datastore/pbs-store/status` with `200` and a *trimmed* body. Measured on this
+host, same endpoint, same window:
+
+| Principal | root row lists its token? | `/status` body | body carries capacity? |
+| --- | --- | --- | --- |
+| `backup-custoshv02@pbs!hv02-push` | yes | 101 B | yes |
+| `backup-jolarcahv02@pbs!hv02-push` | yes | 101 B | yes |
+| `backup-vvhv02@pbs!hv02-push` | yes | 101 B | yes |
+| `backup-jolarca@pbs!hv03-push` | no | 67 B | no |
+| `backup-jolhv02@pbs!hv02-push` | **no — after teardown** | **67 B** | **no** |
+
+`backup-jolarca@pbs!hv03-push` is the control: it has held no root grant since at least
+26 Dec and has answered 67 B throughout, which is what pins the body size to root-row
+membership rather than to server state.
+
+**What it cost.** `pvesm status` on `pve-prod-hv02` reported `jol-pbs01` as `active` with
+`Total 0 / Used 0 / Available 0` while `jolarca-pbs01`, backed by the *same* datastore,
+reported 2 262 704 640 KiB. Nothing failed loudly; capacity alerting for this tenant was
+simply reading zero. The pool was healthy throughout (`zpool status -x`: all pools
+healthy; 3.27 TiB, 2.1 TiB free), so the defect was purely in the privilege.
+
+**Attribution.** Across the 28–29 Dec log this token made 16 459 root-`/status` calls
+returning 101 B, then 97 returning 67 B. The last 101 B answer was `21:12:29` local and the
+first 67 B answer `21:40:59`, with no intervening call — so the loss is bounded by that gap.
+The repair write at `21:40:49` is excluded by its own `diff`: it changed exactly one line
+(the namespace row), so the root row lost the token at **21:22:46**, the same `acl update
+... --delete` that stripped the namespace grant.
+
+**Repair, with the guard this incident originally lacked** — snapshot, mutate, `diff`, and
+assert that no *other* principal vanished from the edited row:
+
+```bash
+proxmox-backup-manager acl update /datastore/pbs-store DatastoreAudit \
+  --auth-id backup-jolhv02@pbs!hv02-push --propagate true
+```
+
+Row 1 went from 7 to 8 principals with none lost, `diff` again touched one line, and the
+role on that row stayed `DatastoreAudit`. After it, `pvesm status` shows `jol-pbs01` at
+`2262704640 KiB / 0.98 %`, byte-identical to its peer, and the token's own `/status`
+returns `total`/`used`/`avail` again.
 
 ## 6. Prevention
 
@@ -184,6 +220,14 @@ because it would add a standing privilege to a credential that was disclosed twi
   copy on the wrong host, this GUI protect) were reported complete with no server-side
   trace. Require the target host's own log or filesystem to show it, with a control that
   proves the probe can detect success.
+- **On PBS, `200` is not proof of sufficient privilege.** Missing root `Datastore.Audit`
+  returns `200` with a truncated body instead of a `403`, so both denial greps and
+  status-code auditing pass while capacity silently reads zero. Diff the *field set* of the
+  response against a peer principal.
+- **Never anchor a denial grep to end-of-line.** `grep -E '" (401|403) $'` reported "0
+  denials" for a token that had three, because the access-log line continues with the
+  response size and the user agent. Run every zero-returning probe against a known-positive
+  case first.
 - Roles, not privileges, are the unit of `acl update`; the enumeration on this build is
   `DatastoreAdmin`, `DatastoreAudit`, `DatastoreBackup`, `DatastorePowerUser`,
   `DatastoreReader`, `NoAccess`.

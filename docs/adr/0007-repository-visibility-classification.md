@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted |
+| Status | Accepted — **narrowed by owner ruling of 2026-12-29**: Decision item 4's "may stay public" allowance is closed at launch (≈ 30 working days, counted 2027-02-11), when **every** repository becomes private and stays private. Recorded in ADR-0016 §0 R2; body unchanged per the edit convention below. |
 | Date | 2026-12-19 |
 | Review due | 2027-06-19 |
 | Deciders | `platform-leads`, `security-reviewers` |

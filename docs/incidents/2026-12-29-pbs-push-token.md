@@ -194,6 +194,62 @@ role on that row stayed `DatastoreAudit`. After it, `pvesm status` shows `jol-pb
 `2262704640 KiB / 0.98 %`, byte-identical to its peer, and the token's own `/status`
 returns `total`/`used`/`avail` again.
 
+### 5.3 Restoring that row also restored a cross-tenant read — found 2026-12-29 20:05Z
+
+While confirming §5.2 this agent read the **propagate flag**, which the first two revisions
+of this record never examined. Row 1 is `acl:1:/datastore/pbs-store:...:DatastoreAudit` —
+propagate **is** set, so a grant on the datastore root reaches every namespace beneath it,
+including every *other tenant's*.
+
+`proxmox-backup-manager user permissions backup-jolhv02@pbs!hv02-push` on pbs01 returns:
+
+| Path | Effective privileges |
+| --- | --- |
+| `/datastore/pbs-store` | `Datastore.Audit` (*propagated*) |
+| `/datastore/pbs-store/custos-hv02` | `Datastore.Audit` |
+| `/datastore/pbs-store/jol-hv01` | `Datastore.Audit` |
+| `/datastore/pbs-store/jol-hv02` (own) | `Datastore.Backup`, `Datastore.Prune` |
+| `/datastore/pbs-store/jolarca-hv02` | `Datastore.Audit` |
+| `/datastore/pbs-store/jolarca-hv03` | `Datastore.Audit` |
+| `/datastore/pbs-store/vv-hv02` | `Datastore.Audit` |
+
+Confirmed behaviourally with the tenant credential itself from `pve-prod-hv02`, listing
+**other tenants'** backup groups:
+
+| Query | Result |
+| --- | --- |
+| own ns `jol-hv02`, guest 316 | 200, 4 rows |
+| own ns, nonexistent guest | 200, 0 rows — so an empty list means "no such guest", **not** "denied" |
+| foreign ns `custos-hv02`, guest 307 | **200, 4 rows** |
+| foreign ns `jolarca-hv02`, guest 312 | **200, 8 rows** |
+
+The confounded middle row is the reason the table matters: a zero-row answer cannot be
+read as isolation, so the pairs were built with a guest id that genuinely exists in the
+target namespace.
+
+**Exposure.** Returned rows carry guest ids, snapshot timestamps, file names, sizes and
+`crypt-mode` per file. Observed on a foreign guest: `"filename":"qemu-server.conf.blob",
+"crypt-mode":"none"` — that blob is not encrypted at rest, and a PVE `qemu-server.conf` can
+hold cloud-init fields. **This agent did not attempt to fetch blob contents**; enumerating
+inventory was already enough to establish the grant, and pulling another tenant's VM config
+would cross a confidentiality line the investigation does not need.
+
+**Attribution, stated precisely.** This is *not* new damage from the incident. Three peer
+tokens held the propagated root `Datastore.Audit` throughout, and `backup-jolhv02@pbs!hv02-push`
+held it until the 21:22:46 teardown — the 16 459 full-body `/status` replies in §5.2 are the
+proof. The §5.2 repair therefore re-established the estate's prior state, and the 35-minute
+window in which the token lacked it is the only period isolation held for this tenant. What
+this agent got wrong is the order of operations: the grant was restored for peer parity
+**before** its blast radius was measured.
+
+**Why reverting is cheap and why it was not done unilaterally.** The nightly push needs only
+the namespace-level `DatastorePowerUser` of §5 — root `Datastore.Audit` plays no part in a
+backup, which is why the tenant pushed successfully on the 27th and 28th and why the 21:41Z
+protect worked. Removing it costs only the capacity figure in `pvesm status` (§5.2), and that
+figure can be obtained locally on pbs01, where the watchdog already runs as root via cron.
+Reverting changes isolation posture for a credential disclosed twice today **and** diverges
+from three peers, so it is an owner ruling, not an agent cleanup — see §7.
+
 ## 6. Prevention
 
 - Never read stdin inside a script that is itself delivered on stdin; pass secrets as
@@ -228,6 +284,19 @@ returns `total`/`used`/`avail` again.
   denials" for a token that had three, because the access-log line continues with the
   response size and the user agent. Run every zero-returning probe against a known-positive
   case first.
+- **Before restoring a privilege, read its propagate flag.** A row at `/datastore/<store>`
+  with `propagate=1` is cross-tenant. "Restore parity with peers" is not a safety argument if
+  the parity being restored is a leak — peers can all be wrong.
 - Roles, not privileges, are the unit of `acl update`; the enumeration on this build is
   `DatastoreAdmin`, `DatastoreAudit`, `DatastoreBackup`, `DatastorePowerUser`,
   `DatastoreReader`, `NoAccess`.
+
+## 7. Open items handed to the owner
+
+1. **Rule on tenant `Datastore.Audit` at the datastore root (recommend: remove).** One
+   command reverts this tenant only:
+   `proxmox-backup-manager acl update /datastore/pbs-store DatastoreAudit --auth-id 'backup-jolhv02@pbs!hv02-push' --delete true`
+   (single quotes required — an unquoted `!` is history-expanded by interactive bash).
+   The coherent fix is all four tenant tokens plus a local capacity probe, which restores
+   ADR-0005 §2 isolation instead of trading it for a dashboard number.
+2. Confirm the 2026-12-30 nightly landed (the `2026-12-30T02:50:xxZ` directory is the proof).

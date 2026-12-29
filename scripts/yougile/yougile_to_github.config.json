@@ -1,0 +1,10 @@
+{
+  "_comment": "Pilot repo per organization (YouGile project title -> owner/repo). DEFAULTS - operator to confirm before --apply. Control/system-of-record repos chosen; adjust per actual pilot choice.",
+  "projects": {
+    "custos-arcae": "custos-arcae/custos-arcae-control",
+    "journeyoflife": "journeyoflife-org/jol-infrastructure",
+    "jolarca": "jolarca-dev/jolarca-control",
+    "viavitae": "Via-Vitae/viavitae-control"
+  },
+  "_provenance": "tracked copy: scripts/yougile/yougile_to_github.config.json; deployed byte-identical to /opt/projects/custosarcae/scripts/yougile_to_github.config.json; sha256 in MANIFEST.sha256; authored 2026-12-29 during the YouGile audit"
+}

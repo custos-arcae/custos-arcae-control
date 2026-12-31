@@ -1,0 +1,17 @@
+# Daily audit at 06:00 local; Persistent=true catches up after downtime.
+# TRACKED COPY: scripts/yougile/systemd/yougile-audit.timer
+# DEPLOYED   : ~/.config/systemd/user/yougile-audit.timer (byte-identical; verify with sha256sum)
+# WHAT       : daily 06:00 local
+# PROVENANCE : authored 2026-12-29 during the YouGile audit; sha256 in scripts/yougile/MANIFEST.sha256
+# ROLLBACK   : systemctl --user disable --now <timer> ; rm both unit files
+
+[Unit]
+Description=Daily YouGile configuration audit
+
+[Timer]
+OnCalendar=*-*-* 06:00:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

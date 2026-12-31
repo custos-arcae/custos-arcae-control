@@ -1,0 +1,19 @@
+# verify-push.timer - daily at 03:20 UTC (30 min after the 02:50Z nightly).
+# Persistent=true catches up after suspend OR after the machine was off; unlike a
+# systemd-run transient unit this file survives logout and reboot.
+# TRACKED COPY: scripts/yougile/systemd/verify-push.timer
+# DEPLOYED   : ~/.config/systemd/user/verify-push.timer (byte-identical; verify with sha256sum)
+# WHAT       : daily 03:20 UTC
+# PROVENANCE : authored 2026-12-29 during the YouGile audit; sha256 in scripts/yougile/MANIFEST.sha256
+# ROLLBACK   : systemctl --user disable --now <timer> ; rm both unit files
+
+[Unit]
+Description=Daily YouGile nightly-push verification
+
+[Timer]
+OnCalendar=*-*-* 03:20:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

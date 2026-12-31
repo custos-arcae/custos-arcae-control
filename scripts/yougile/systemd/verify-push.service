@@ -1,0 +1,23 @@
+# verify-push.service - daily YouGile nightly-push verification (VM 316 -> pbs01).
+# PROVENANCE: tracked copy in custos-arcae/custos-arcae-control scripts/yougile/systemd/
+#             (PR #67); deployed byte-identical to this file.
+# Runs the workstation-side verifier; it sshes to pbs01 and appends to
+# /opt/projects/custosarcae/logs/push-verify.log itself.
+# The '-' prefix makes a MISSING verdict a recorded result, not a unit failure:
+# this is an audit log, not an alert. Remove both units to roll back.
+# TRACKED COPY: scripts/yougile/systemd/verify-push.service
+# DEPLOYED   : ~/.config/systemd/user/verify-push.service (byte-identical; verify with sha256sum)
+# WHAT       : /opt/projects/custosarcae/scripts/verify-push.sh (audits pbs01)
+# PROVENANCE : authored 2026-12-29 during the YouGile audit; sha256 in scripts/yougile/MANIFEST.sha256
+# ROLLBACK   : systemctl --user disable --now <timer> ; rm both unit files
+
+[Unit]
+Description=Verify the nightly 02:50Z push of YouGile VM 316 landed on pbs01
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/jol
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=-/opt/projects/custosarcae/scripts/verify-push.sh

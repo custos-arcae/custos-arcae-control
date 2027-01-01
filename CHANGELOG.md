@@ -72,8 +72,28 @@ if no plan is required) and name the affected environments.
 - Deployed the P9 monitor on `pve-prod-hv02`: `/etc/cron.d/hv02-gw-neighbour-check` runs `/usr/local/sbin/hv02-gw-neighbour-check.sh` every 5 minutes as root, asserting every running guest's gateway neighbour entry is `PERMANENT` or `REACHABLE` and that a live ping succeeds. Tracked source of truth is the new `ansible/files/hv02-gw-neighbour-check.sh`; the node copy is declared interim state with `sha256 89dde7a1…`, a read-only command audit, a byte-verified non-interference check against the existing `jol-hv02-health` watchdog (which covers ZFS, redundancy, growth and backups — zero ARP/neighbour coverage), and a one-line rollback. First fire observed `2026-12-24T20:05:01Z OK guests=15 bad=0`. Recorded in plan `20261224-hv02-arp-pin-removal` §7.3; P9 checked off. Caveat for reviewers: an `/etc/cron.d` file needs a trailing newline or cron silently ignores the final line — the first install looked correct and never ran.
 - Wired that P9 monitor to the estate's existing alert transport: registered as `hv02-gw` in the operator workstation's `jol-fleet-health-pull.sh` TARGETS (plus a matching `~/.ssh/config` host block), so an ALERT becomes a desktop notification instead of a line in a root-owned log. Email was **rejected on evidence** — hv02's postfix has an empty `relayhost` and listens only on loopback, the same silently-dead configuration that left pbs01 alerts queued ~19 h while PBS reported them delivered. The script was rewritten to satisfy the puller's three-part contract (`[ts] CRITICAL: ` records, no counted token in the summary, a `HEALTH CHECK COMPLETE` marker); the previous output format would have delivered nothing and logged the host as UNVERIFIED every 15 minutes. Proven end-to-end with a synthetic stopped-template trigger scoped to `ONLY=hv02-gw` — counted as exactly 1 record, notification accepted by the session bus, then recovered to OK — with no guest broken. Plan §7.4. That verification run also surfaced three **unrelated live pbs01 CRITICALs, unresolved for ~68 h**: JolArca groups `ns/jolarca-hv02/vm/312-314` exist on `pbs-store` in neither `FRESH_GROUPS` nor `FROZEN_GROUPS`, so their retention is unmonitored, which requires re-checking this plan's P7 backup claim against retention groups.
 
+- Change plan `docs/change-plans/20270102-prox01-backup-job.md` (class `proxmox-backup`)
+  recorded **retroactively**: `prox01` had provably zero backup coverage (`/etc/pve/jobs.cfg`
+  absent, `pvesh get /cluster/backup` → `[]`), and the job `prox01-nightly` for CA guests
+  1001-1004 → `pbs-main`/`pbs01` was applied before its plan existed, which is an AGENTS §6
+  ordering deviation stated in §14 rather than hidden. The tested run carried **no**
+  `prune-backups` clause (that option is an immediate deletion clause when executed, not
+  metadata), retention was installed only after landing was proven, and `removed_count=0`
+  held at every diff (219 → 223 → 227 snapshots, measured by snapshot **directory name**).
+  Owner files on all four groups attribute the pushes to the rotated token id
+  `pbs01@pbs!pveclient-20270102`. §13 records eight deviations, including that backups land
+  in the datastore **root** namespace because PBS 4.2 has no namespace CLI verb, that
+  `node`/`nodes` is **not** a backup-job property (so the job cannot be node-pinned — the pin
+  belongs on the storage stanza), that the rollback verb is `pvesh delete /cluster/backup/<id>`
+  and the API declares **no `confirm` parameter**, that backups are unencrypted at rest, and
+  that VMID 1004 (`jol-k8s-lab01`) contradicts §2 of the deployment plan.
+
 ### Environments affected
-- `lab` only. No production change in this release.
+- `production/lt-vilnius-01` for the rows above that say so: the switch/route diagnostics,
+  the `pve-prod-hv02` P9 monitor deployment and its fleet-health wiring, and the `prox01`
+  backup job (`20270102-prox01-backup-job`). Device-free CI checks and `lab` cover the rest.
+  (Corrected 2027-01-02: this bullet previously read “`lab` only. No production change in
+  this release.”, which the preceding entries had already made untrue.)
 
 ### Changed
 - **Production inventory path standardised to the flat layout**

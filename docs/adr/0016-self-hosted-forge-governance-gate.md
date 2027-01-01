@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted — acceptance is evidenced by the **non-author** approving review recorded on its acceptance PR (the ADR-0015 §2.2 pattern). Every factual correction this acceptance depends on landed in the same change, because `docs/adr/README.md` §Conventions permits editing an accepted ADR only to change its `Status` line; see *Acceptance corrections*. |
 | Date | 2026-12-29 |
 | Deciders | `platform-leads` (decision), `virtualisation-owners` (execution), `security-reviewers` (change-plan approval) |
 | Depends on | ADR-0002 (multi-project architecture), ADR-0005 (layered ownership map), ADR-0006 (`ca-*` host-split placement), ADR-0007 (visibility classification), ADR-0009 (evidence tamper-evidence posture), ADR-0015 (standing non-author reviewer) |
 | Related | Hub issue **#63** (dated control-state record, 2026-12-29), `AGENTS.md` §1.2/§1.4/§5.1/§6/§8, `docs/runbooks/commission-dell-host.md`, `docs/change-plans/template.md` |
-| Review due | 2027-06-29 |
+| Review due | 2027-02-04 — moved forward from the draft's 2027-06-29 at acceptance, because a review dated *after* this record's own binding deadline cannot police it. Interim checkpoint: the §2 C1–C5 spike outcome is due on the record by **2027-01-21**. |
 | Owner rulings (2026-12-29) | **R1** — `prox01` is **not** available to this programme; it is a single-node Proxmox host reserved for Journey Of Life (`journeyoflife-org`). **R2** — at launch of the three projects and `custos-arcae` — **about 30 working days** out, counted **2027-02-11** — **every repository becomes private and stays private**; "public + gated" is a bounded interim, not the posture. Full text in **§0**. |
 
 ---
@@ -76,16 +76,33 @@ Three further measured facts constrain the design:
   `agent: enabled=1`. That combination is precisely what stranded the previous guest built from it: the
   clone booted, never acquired an address, and never opened a guest-agent channel. Cloning the forge or
   its runner from this template reproduces the failure.
-- Commits on `main` carry signatures (`git log --format='%G?'` → `E`, key id present; unverifiable on this
-  workstation for want of the public key). Signed history is the part of the `ADR-0009` evidence posture
-  that **does** migrate with `git`. Approvals, review comments and check results are platform metadata and
-  **do not** — they are lost on cut-over unless exported deliberately.
+- Commits on `main` are **mostly** signed, and mostly verifiable here — not uniformly unverifiable. Measured
+  on 2027-01-01 at `origin/main` = `b67490be` with `git log --format='%G?' origin/main | sort | uniq -c`
+  (176 commits): **110 `G`** (good signature, key present), **64 `E`** (signature present, not checkable on
+  this workstation), **2 `N`** (**no signature at all**). The first draft stated the value was `E` throughout;
+  that was wrong in both directions — most signatures do verify here, and two commits carry none.
+  The unsigned pair is `c4d9eac` (repository bootstrap, 2026-11-25) and `8124d44` — **ADR-0014's own landing
+  commit**, 2026-12-28 — a deviation from §6.3 ("unsigned work is rebased or squashed before merge") that is
+  recorded here rather than absorbed. The `E` population splits by committer identity: 53 commits carry a Git
+  author name that differs from the canonical one only by an added salutation, and 11 carry the standing
+  reviewer's account name — i.e. two signing keys are absent from this workstation's keyring, so those 64
+  commits cannot be verified locally at all. Names are deliberately not reproduced here (`AGENTS.md` §1.6;
+  `docs/adr/README.md` §Conventions). That split bears directly on **C7** ("two accounts, distinct identities
+  … provably different"): publishing one key per identity, and one canonical author name per account, are
+  prerequisites to claiming C7 rather than part of the spike itself. Signed history remains the part of the `ADR-0009`
+  evidence posture that **does** migrate with `git`. Approvals, review comments and check results are platform
+  metadata and **do not** — they are lost on cut-over unless exported deliberately.
 - Private repositories draw on the org's **$12 USD monthly included compute** instead of the free
   hosted-runner allowance granted to public repositories. CI capacity is therefore now a finite shared
   budget, and a budget that runs dry stops checks reporting — which, with no required checks configured,
   nothing observes.
 
 ## Decision
+
+**Adopted by the owner on 2027-01-01** as a `platform-leads` ruling; the acceptance is evidenced by the
+non-author approving review on the acceptance PR, per `ADR-0015` §2.2. Acceptance makes the route in this
+record authoritative and puts §6's compensating controls in force; it authorises **nothing** operational —
+see *Acceptance ≠ execution*.
 
 ### 0. Owner rulings of 2026-12-29 (authoritative; they bound everything below)
 
@@ -259,6 +276,13 @@ hub and the three spokes. That state is the **bounded interim of §0 R2**, not a
 6. **No production-affecting execution is added** to the queue during the window. `ADR-0013`'s
    "acceptance ≠ execution" and the change-plan requirement are unchanged; `verify-site.yml` stays read-only.
 7. **Every settings change on this platform is re-read afterwards**, per §2's lesson about silent revocation.
+8. **Merge execution stays with the author.** `ADR-0015` §2.2 has the reviewer approve and the author merge.
+   The PR that carried this record (**#64**) was approved by the standing non-author reviewer at
+   2026-12-29T20:06:51Z and then **merged by that same reviewer** at 2026-12-29T20:39:25Z
+   (`author=JourneyOfLife`, `merged_by=GoodWay4You`). The independence §2.2 protects was preserved — the
+   approval was not self-approval — but practice and procedure differed. This acceptance PR is to be merged by
+   its author after the approving review; if reviewer-executed merges are instead intended, `ADR-0015` §2.2
+   must be amended on the record rather than diverged from silently.
 
 ### 7. Expiry — this state must not become permanent
 
@@ -306,9 +330,23 @@ Open-work inventory for phase 9, re-counted on the day of migration rather than 
 3. The central evidence home named by `ADR-0010` still does not exist: `/opt/projects/custosarcae/` contains
    `config/`, `repos/`, `scripts/` and **no `evidence/`**. Phase 0 needs a real destination, so `ADR-0010`'s
    Option A must be settled or explicitly deferred with a substitute location named in the change plan.
-4. `custos-arcae-hermes-agents` remains **public** and `.github` remains **public**. Their direction is now
-   settled by §0 R2 (private at launch); what remains unresolved is the **execution** and the protection
-   re-application each flip will destroy, and that belongs to a separate change class.
+4. **The organisation holds seven repositories, not the four this draft assumed.** Re-measured 2027-01-01
+   (`gh api orgs/custos-arcae/repos`, then a per-repository `branches/main/protection` read):
+
+   | Repository | Visibility today | `main` protection read 2027-01-01 | In this record's scope |
+   | --- | --- | --- | --- |
+   | `custos-arcae-control` (hub) | public | approvals=1, code-owner required, 3 required contexts | yes — §1–§7 as written |
+   | `custos-arcae-control-{journey-of-life, jolarca-marketplace, viavitae}` | public | approvals=1, code-owner required, 1 required context | yes — §1–§7 as written |
+   | `custos-arcae-hermes-agents` | public | **none — `404 Branch not protected`** | named here; **not gated today** |
+   | `.github` | public | **none — `404 Branch not protected`** | named here; **not gated today** |
+   | `custos-arcae-datacenter` | **private** | **`403` — "Upgrade to GitHub Pro or make this repository public"** | **absent from the first draft** |
+
+   `custos-arcae-datacenter` is the finding that changes the shape of §6: it is not waiting for launch, it is
+   **already** private and therefore already ungated on this plan — exactly the state §7 forbids reaching "by
+   inaction". A ruling is due now, and it is not this ADR's to make: re-publish and protect it, or accept it
+   as ungated with compensating controls named on the record. For all three, direction is settled by §0 R2
+   (private at launch); what remains unresolved is the execution and the protection re-application each flip
+   will destroy, and that belongs to a separate change class.
 5. The pre-existing plan to consolidate tenant agent trios onto `prox01` plus `ca-*` **400-404** predates
    §0 R1 and must be re-read against it by whoever owns that capacity plan. This ADR adds **no** guest to
    `prox01`; its two guests belong to the host chosen under R1, whose capacity is not yet measured.
@@ -396,6 +434,39 @@ Accepting this ADR authorises **none** of the following, each of which needs its
 - **GDPR Art. 32(1)(b)(c)** — integrity, availability and the ability to restore in a timely manner; Art. 5(1)(c)
   minimisation is served by keeping host identifiers out of the forge's public surface entirely.
 
+## Acceptance corrections (2027-01-01)
+
+The record landed on 2026-12-29 as `Proposed` and was never edited afterwards. Acceptance therefore carries
+the corrections below **in the same change**, since `docs/adr/README.md` §Conventions allows editing an
+accepted ADR only to change its `Status` line. Each is re-derivable; none is to be taken on trust from this
+text.
+
+| # | Correction | Reason | Re-derive with |
+| --- | --- | --- | --- |
+| A1 | `Proposed` → `Accepted`; §6 controls now in force | As landed, §6 bound itself "in force on acceptance" while nothing scheduled an acceptance — no open PR referenced this record and the newest change plan was 20261224. Seven controls were operative in practice and unauthorised on paper, and §7's clock had no start | this PR's approving review, read back from `pulls/<n>/reviews` |
+| A2 | Review due 2027-06-29 → 2027-02-04 | The draft's review date fell about 4.5 months **after** its own binding deadline (launch, counted 2027-02-11), so the review could never affect the decision it exists to check | arithmetic recorded immediately below |
+| A3 | Signature claim restated with measured `G`/`E`/`N` counts | The draft asserted every commit is signed and none verifiable locally; both halves are false, and one unsigned commit is a governance record (`8124d44`, ADR-0014) | `git log --format='%G?' origin/main \| sort \| uniq -c` |
+| A4 | Estate inventory corrected to seven repositories | `custos-arcae-datacenter` is already private and already ungateable on this plan tier; two further repos are public and unprotected. The first draft described a smaller estate than exists | `gh api orgs/custos-arcae/repos --jq '.[] \| "\(.name) \(.visibility)"'` plus a per-repo protection read |
+| A5 | §Review 5's "no admin bypass is configured" qualified | `enforce_admins=false` everywhere, so the claim overstated the machine layer and understated where the control actually lives | `gh api repos/custos-arcae/<repo>/branches/main/protection/enforce_admins --jq .enabled` |
+| A6 | §6.8 added, recording the #64 merge-execution deviation | #64 was merged by the reviewer rather than the author; independence held, but procedure and practice diverged with no note | `gh api repos/custos-arcae/custos-arcae-control/pulls/64 --jq '.merged_by.login'` |
+| A7 | `docs/crosswalks.md` brought under version control, with its superseded ADR-0008 dependency corrected | It had been authored 2026-12-21 and left untracked in the operator's working tree — a governance reference with no off-machine copy, citing a record superseded on 2026-12-28 | `git log --oneline -1 -- docs/crosswalks.md`; `git status --porcelain docs/crosswalks.md` |
+
+**A2 arithmetic, recomputed rather than inherited.** Thirty working days counted from Tuesday 2026-12-29
+(Mon–Fri, excluding the Lithuanian holidays that fall inside the window — 2027-01-01 and 2027-01-06; 2027-02-16
+falls outside it) land on **Thursday 2027-02-11**. The draft's date is confirmed correct. The review date was
+set one week earlier, on 2027-02-04, so a review can still change the outcome rather than record it.
+
+**What acceptance does not settle.** These stay open and are not closed by flipping the Status:
+
+1. §0 R1 leaves **no host** for the forge; only the owner may lift R1, and no substitute is named here
+   (`AGENTS.md` §1.5).
+2. The §2 capability spike has not run; C1–C9 are unevidenced until demonstrated on a deployed instance.
+3. `ADR-0010`'s evidence home still does not exist — `/opt/projects/custosarcae/` holds `config`, `logs`,
+   `repos`, `scripts` and no `evidence/`, which blocks phase 0.
+4. `custos-arcae-datacenter`, `custos-arcae-hermes-agents` and `.github` need an owner ruling (A4).
+5. `enforce_admins` is to be enabled or the governance wording amended (A5).
+6. Signing-key hygiene and one canonical author name per identity, as prerequisites to C7 (A3).
+
 ## Review
 
 Re-derive, do not re-read this document approvingly:
@@ -407,7 +478,12 @@ Re-derive, do not re-read this document approvingly:
 4. `ADR-0006`'s two-node split is still deferred; if a second node now exists, `ca-forge` and
    `ca-ci-runner` placement must be re-decided rather than inherited.
 5. The reviewer relationship in `ADR-0015` still holds on the new platform: two identities, author cannot
-   self-approve, and no admin bypass is configured.
+   self-approve, and no admin bypass is configured. **Read as measured, the last clause is not yet true on
+   GitHub:** `enforce_admins=false` on all four protected repositories and zero rulesets, so an organisation
+   admin *can* merge through the gate — what is absent is an *explicit* bypass actor, not the capability.
+   Until `enforce_admins` is enabled (an owner/admin action, re-read afterwards per §6.7) this item must be
+   scored as "the only thing standing between an admin and an unreviewed merge is `ADR-0015` §2.2, which is
+   procedural". Enabling it is listed as an open item, not assumed by this acceptance.
 6. Both §0 rulings are still standing: `prox01` remains reserved to Journey Of Life (only the owner may lift
    R1 — an agent or a reviewer re-opening it is a defect in this record, not a proposal), and §0 R2's launch
    date has not passed with the gate route still unchosen on the record.

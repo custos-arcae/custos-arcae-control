@@ -99,10 +99,12 @@ Three further measured facts constrain the design:
 
 ## Decision
 
-**Adopted by the owner on 2027-01-01** as a `platform-leads` ruling; the acceptance is evidenced by the
-non-author approving review on the acceptance PR, per `ADR-0015` §2.2. Acceptance makes the route in this
-record authoritative and puts §6's compensating controls in force; it authorises **nothing** operational —
-see *Acceptance ≠ execution*.
+**Adopted by the owner as a `platform-leads` ruling.** The adoption takes effect on the date the
+non-author approving review lands on this acceptance PR: that review *is* the evidence
+(`ADR-0015` §2.2), so the effective date is its `submitted_at`, read back from `pulls/<n>/reviews` —
+**not** the drafting date 2027-01-01 carried by the *Acceptance corrections* heading below. Acceptance
+makes the route in this record authoritative and puts §6's compensating controls in force; it authorises
+**nothing** operational — see *Acceptance ≠ execution*.
 
 ### 0. Owner rulings of 2026-12-29 (authoritative; they bound everything below)
 
@@ -328,7 +330,7 @@ Open-work inventory for phase 9, re-counted on the day of migration rather than 
 2. The §0 R1 host has **no measurement on record yet**; the node originally named (`prox01`) was measured to
    have **no PBS remote** at all (§3). A system of record must not precede its backup path.
 3. The central evidence home named by `ADR-0010` still does not exist: `/opt/projects/custosarcae/` contains
-   `config/`, `repos/`, `scripts/` and **no `evidence/`**. Phase 0 needs a real destination, so `ADR-0010`'s
+   `config/`, `logs/`, `repos/`, `scripts/` and **no `evidence/`**. Phase 0 needs a real destination, so `ADR-0010`'s
    Option A must be settled or explicitly deferred with a substitute location named in the change plan.
 4. **The organisation holds seven repositories, not the four this draft assumed.** Re-measured 2027-01-01
    (`gh api orgs/custos-arcae/repos`, then a per-repository `branches/main/protection` read):

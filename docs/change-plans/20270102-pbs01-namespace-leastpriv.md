@@ -49,8 +49,18 @@ Proof, three sources (`/root/evidence/prox01-9010-fix-20270102/namespace-and-pro
   `pbs01@pbs!pveclient-20270102` from `::ffff:10.60.60.10`; the day's total PUT count is
   exactly 4, and marker mtimes (01:42:40, 01:43:01) agree.
 
-This also removes the sting from §13.6 of the backup-job plan: the 04:00Z prune will delete
-four unprotected same-UTC-day snapshots, and the protected anchors cannot be pruned.
+This also removes the sting from §13.6 of the backup-job plan — but the deletion count stated
+there *and* here was wrong, because of this section.
+
+**Corrected 2027-01-02, after the run: the 04:00Z prune deleted five unprotected same-UTC-day
+snapshots, not four.** The protected anchors were untouched. The off-by-one is attributable to the
+canary described above: `vzdump 1002 ... --protected 1` added a *third* snapshot to group
+`vm/1002` for UTC day 2027-01-01, so `23:18:07Z` ceased to be that day's newest and became
+prunable alongside `23:07:18Z`. The original prediction was computed before the canary existed and
+was never recomputed. This is recorded as a trap, not a blame: **adding a snapshot to a group that
+carries `keep-daily` retention can delete an existing one**, which is the opposite of the additive
+intent §3 otherwise has. Measured survivors and the derivation recipe (no log on either host
+records these deletions) are in §13.6 of `20270102-prox01-backup-job.md`.
 
 ## 4. What is blocked, and why nothing was forced
 
@@ -126,6 +136,9 @@ token holding that role is the blast-radius problem this plan exists to close.
 - `proxmox-backup-manager user permissions pbs01@pbs!pveclient-20270102` lists only
   `/datastore/pbs-store/prox01` with `DatastoreBackup` + `DatastoreAudit`.
 - One protected snapshot per guest remains present (marker file) after the first prune.
+  **Met, verified 2027-01-02 after the first scheduled run:** exactly 4 `.protected` markers
+  under `vm/` on `pbs01` — `1001/23:18:05Z`, `1002/23:42:38Z`, `1003/23:18:09Z`,
+  `1004/23:18:10Z` — one per guest, and `0` `DELETE` calls from `prox01` in 2027.
 - Old root-namespace objects: **retained** — moving them is a separate decision (see §10).
 
 ## 10. Explicitly out of scope / open questions

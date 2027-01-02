@@ -241,12 +241,26 @@ Escalation: `platform-leads`.
    estate convention (`nodes prox01`) belongs on the **storage stanza**
    (`pvesm set pbs-main --nodes ...`). `prox01` is standalone, so the pin has no effect
    today; recorded rather than attempted.
-6. **First scheduled run deletes four snapshots.** With `keep-daily=7` resolved per UTC
-   day against each group's newest snapshot, the 04:00Z run on 2027-01-02 prunes the four
-   earliest manual snapshots (`23:07:18Z`, `23:09:43Z`, `23:10:36Z`, `23:11:28Z`), keeping
-   the `23:18:0xZ` set plus the new `04:0xZ` set. No unique data is lost (11 minutes
-   apart, chunk-shared). Alternative if an anchor per guest must survive: mark it
-   protected first (§14 item 2 — protected snapshots are exempt from retention).
+6. **First scheduled run deleted five snapshots, not four (corrected 2027-01-02, after the
+   run).** This item predicted four (`23:07:18Z`, `23:09:43Z`, `23:10:36Z`, `23:11:28Z`) and that
+   the whole `23:18:0xZ` set would survive. The computation was correct when written and then went
+   stale: §3 of `20270102-pbs01-namespace-leastpriv.md` added a *third* 2027-01-01 snapshot to
+   group `vm/1002` (the canary `23:42:38Z`), and the retention set was not recomputed. With
+   `keep-daily=7` resolved per UTC day against each group's newest, `vm/1002` lost **two**
+   predecessors while 1001, 1003 and 1004 lost one each. Measured deletions — `vm/1001/23:09:43Z`,
+   `vm/1002/23:07:18Z`, `vm/1002/23:18:07Z`, `vm/1003/23:10:36Z`, `vm/1004/23:11:28Z` = **5**.
+   Survivors in the datastore root namespace: the four protected anchors (`1001/23:18:05Z`,
+   `1002/23:42:38Z`, `1003/23:18:09Z`, `1004/23:18:10Z`) plus the four nightly (`04:00:08Z`,
+   `04:00:10Z`, `04:00:11Z`, `04:00:13Z`) = 8, alongside orphan `vm/9011`. No unique data is lost
+   (predecessors minutes apart, chunk-shared) and no protected anchor was touched.
+   **No log on either host records the deletions**, so the count is derived, not read: `prox01`
+   has zero `vzdump` task-log directories under `/var/log/pve/tasks`, and `pbs01` wrote no task
+   log for these prune calls. The derivation is a snapshot-name set difference against the
+   pre-change census, corroborated by exactly 4 × `POST /api2/json/admin/datastore/pbs-store/prune`
+   → `200` at 06:00:10/:11/:13/:15 local and **0** `DELETE` calls in 2027. Note that four is the
+   *call* count — one call prunes a whole group — and it is not a deletion count.
+   Alternative if an anchor per guest must survive: mark it protected first (§14 item 2 —
+   protected snapshots are exempt from retention).
 7. **Thin rotation record.** `pbs-rotation.txt` is 309 bytes for a credential rotation and
    additionally stores a truncated password-hash fragment. Re-checked against `pbs01` server
    logs rather than assumed: the rotation itself **is** genuinely proven (51 × HTTP 401 from

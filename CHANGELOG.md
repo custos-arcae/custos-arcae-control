@@ -88,10 +88,76 @@ if no plan is required) and name the affected environments.
   and the API declares **no `confirm` parameter**, that backups are unencrypted at rest, and
   that VMID 1004 (`jol-k8s-lab01`) contradicts §2 of the deployment plan.
 
+- Change plan `docs/change-plans/20270102-pbs01-namespace-leastpriv.md` (class
+  `proxmox-backup`). **Executed part:** one protected snapshot per guest 1001-1004, taken
+  before the first scheduled prune, proven from three independent sources — the PVE content
+  read-back, the on-disk representation (the flag is a **zero-byte** `<snapshot>/.protected`
+  marker, confirmed by a name-set diff showing exactly one addition per group), and four
+  `PUT /api2/json/admin/datastore/pbs-store/protected` → `200` rows in the `pbs01` API log
+  whose count for the whole day is exactly four and whose mtimes agree. Three of the four
+  anchors reused an existing snapshot instead of writing a new one, so the datastore census
+  went 227 → 228 with **removed 0**. **Blocked part, not forced:** namespace creation has no
+  CLI path on PBS 4.2.14-1 (full command-group enumeration shows no namespace verb and the
+  `pbs` API CLI is absent), so `pvesm set pbs-main --namespace prox01` was deliberately **not**
+  run — while the namespace is missing that change makes every push fail with `namespace not
+  found`, breaking a working backup chain; `mkdir` of the namespace directory was rejected as
+  control-plane desynchronisation, and the ACL narrowing was held back because removing the
+  root grant first would leave `prox01` with no writable path. §6 corrects three command forms
+  in the tasking that fail on this build (`acl delete` does not exist — revocation is
+  `acl update … --delete true`; grant paths omit the `ns/` segment; `pvesh set /cluster/backup
+  /<id> --node` is invalid). §7 records the verified over-grant being closed: the push token
+  and its user both hold `DatastoreAdmin` **at the datastore root**, which covers every other
+  tenant's backups on this datastore.
+
+- Change plan `docs/change-plans/20270102-prox01-alerting.md` (class `monitoring`). Proves the
+  `prox01` alert path is dead at **three independent layers** — no notification endpoint exists
+  (`/etc/pve/notification/` absent) and `rsyslog` is not installed so `/var/log/mail.log` is
+  never written; external mail bounces with Gmail `dsn=5.7.26` (`SPF [prox01.jol.lan] with ip:
+  [<site-egress-ip>] = did not pass`, plus no IPv6 route); and local delivery cannot work either,
+  because PVE replaces it with `status=sent (delivered to command:
+  /usr/libexec/proxmox-mail-forward)` and `/var/mail` stays empty. `notified via target` is
+  therefore shown to print while every message bounces, so it must never be accepted as
+  delivery proof. §4 also proves **no internal SMTP relay exists** (tcp/25 closed on
+  `10.60.60.1`, `10.10.10.30`, `10.60.60.10`; no MX for `jol.lan`), which rules out the
+  tasking's `relayhost` option. **Nothing was applied**: the destination cannot be invented
+  (AGENTS §1.5), so the plan carries `TODO(platform-leads)` and recommends the estate's
+  precedent-backed workstation pull model used for `hv02`.
+
+- Change plan `docs/change-plans/20270102-guest-gateway-arp.md` (class `proxmox-ve`). The
+  tasking's premise **does not hold on `prox01`**: measured inside all four guests, the
+  gateway `10.60.60.1` resolves dynamically with the correct router MAC, `INCOMPLETE` appeared
+  on none, ping/WAN/DNS all succeed, and no guest carries a pinning unit. That is expected
+  rather than exculpatory — the `20261223` defect is per-VLAN (VID 40/41) and `prox01`'s
+  guests are untagged on `vmbr0` = the management VLAN where row 31 already showed native
+  ARP. No fleet script was deployed on a false premise. The measurement instead exposed a
+  **false-positive defect in shipped monitoring**: `verify-site.yml` L146-164 and
+  `ansible/files/hv02-gw-neighbour-check.sh` L53-71 read `ip neigh` **before** their ping and
+  accept only `PERMANENT`/`REACHABLE`, so an idle healthy guest in the normal NUD state
+  `STALE` is reported as unable to reach its gateway — reproduced on 2 of 4 guests, with the
+  idle sampler showing the entry decay `REACHABLE → STALE` on its own. Invisible on `hv02`
+  today only because every guest there is pinned; it would begin alerting on all fifteen the
+  moment pin removal succeeds. The `--selftest` cannot catch it because `classify()` only
+  string-matches an already-computed `GWSTATE=` token and has no `STALE` fixture. Fix proposed
+  as its own PR (§7), deliberately not bundled here.
+
+- Change plan `docs/change-plans/20270102-prox01-template-9010-rebuild.md` (class
+  `proxmox-ve`). **Planned, nothing executed.** Records eight measured residuals of template
+  9010 and corrects two assumptions in the tasking: what blocks the K8s guest 1004 is the
+  missing `cpu: host` (guests show `virt_flags=0` and `/dev/kvm` absent while the host is a
+  Ryzen 7 3700X with SVM and KVM loaded), not the machine type; and `package_update` is absent
+  rather than false. Also measured: **guests 1002 and 1003 share an identical root filesystem
+  UUID** (`qm clone --full` does not regenerate it), `qemu-guest-agent` is installed per-guest
+  after cloning but never baked, no cloud-init drive is attached, and scratch guest 9099
+  `tpl-fix-ubuntu2404` is a **plain VM** (`template: 0`) whose name claims otherwise. Design:
+  build a new VMID 9020, never mutate or delete 9010 before the replacement is boot-verified.
+
 ### Environments affected
 - `production/lt-vilnius-01` for the rows above that say so: the switch/route diagnostics,
-  the `pve-prod-hv02` P9 monitor deployment and its fleet-health wiring, and the `prox01`
-  backup job (`20270102-prox01-backup-job`). Device-free CI checks and `lab` cover the rest.
+  the `pve-prod-hv02` P9 monitor deployment and its fleet-health wiring, the `prox01`
+  backup job and its protected snapshot anchors (`20270102-prox01-backup-job`,
+  `20270102-pbs01-namespace-leastpriv`), and read-only measurement on `prox01`/`pbs01` for the
+  alerting, gateway-ARP and template plans (all three applied **no** host change). Device-free
+  CI checks and `lab` cover the rest.
   (Corrected 2027-01-02: this bullet previously read “`lab` only. No production change in
   this release.”, which the preceding entries had already made untrue.)
 

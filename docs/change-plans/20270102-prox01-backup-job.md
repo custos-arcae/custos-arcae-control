@@ -247,8 +247,13 @@ Escalation: `platform-leads`.
    the `23:18:0xZ` set plus the new `04:0xZ` set. No unique data is lost (11 minutes
    apart, chunk-shared). Alternative if an anchor per guest must survive: mark it
    protected first (§14 item 2 — protected snapshots are exempt from retention).
-7. **Thin rotation record.** `pbs-rotation.txt` is 309 bytes for a credential rotation;
-   adequacy is being re-checked against `pbs01` journald rather than assumed (§10.3).
+7. **Thin rotation record.** `pbs-rotation.txt` is 309 bytes for a credential rotation and
+   additionally stores a truncated password-hash fragment. Re-checked against `pbs01` server
+   logs rather than assumed: the rotation itself **is** genuinely proven (51 × HTTP 401 from
+   `10.60.60.10` after revocation, predecessor last success 00:54:24, successor 1689/701 row
+   counts, `list-tokens` shows only the successor). Corrected record written to
+   `pbs-rotation-final.txt`; the original file should be treated as superseded, not as the
+   evidence of record.
 8. **VMID 1004 contradicts the deployment plan.** `1004 lt-vilnius-01-jol-k8s-lab01` is a
    JOL lab guest, while §2 of the deployment plan states `prox01` carries **no tenant
    guests**. This job therefore backs up a tenant guest under a CA-labelled job. Owner
@@ -273,7 +278,17 @@ carries its own plan:
    Additive, creates a restore anchor, reduces deletion risk. Tracked in §8 of the
    namespace plan for evidence.
 3. Alerting → `20270102-prox01-alerting.md`.
-4. Guest gateway ARP defect + fleet check → `20270102-guest-gateway-arp.md`.
+4. Guest gateway ARP → `20270102-guest-gateway-arp.md`. **Result: the claimed defect does not
+   reproduce on this host** (all four guests resolve `10.60.60.1` dynamically with working
+   ping/WAN/DNS, no pinning units); the plan instead records a false-positive defect found in
+   the shipped gateway-neighbour classifier.
+5. Template 9010 residuals and rebuild → `20270102-prox01-template-9010-rebuild.md`.
+6. Hygiene follow-ups executed on 2027-01-02: session staging scripts removed from both hosts
+   (`/root/*.sh`); `/root/prox01-backup-baseline.txt` retained on `pbs01` (9538 B) as the
+   pre-change census. `blkM.sh` / `blockQ.sh` named in the tasking **do not exist** on either
+   host. `pbs01` retains `/root/07-protect-all.sh` and `/root/09-protect-cron.sh` (dated
+   2026-12-24, not authored by this session, no cron/systemd reference found) — left in place
+   for their owner rather than deleted blind, so `remaining_staging=0` is **not** claimed.
 
 ## 15. Approvals
 
